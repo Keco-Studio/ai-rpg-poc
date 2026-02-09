@@ -5,7 +5,8 @@ export default defineConfig({
   root: '.',
   publicDir: 'public',
   server: {
-    port: 5173,
+    // Use fixed port 5174 for runtime to avoid conflict with editor
+    port: 5174,
     open: false,
     fs: {
       // Allow serving files from the monorepo root (for shared package and examples)
