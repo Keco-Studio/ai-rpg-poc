@@ -259,10 +259,10 @@ function validateCreateLayer(
   if (op.fillTileId !== undefined) {
     const tilesetId = ctx.mapTilesets.get(op.mapId);
     if (tilesetId) {
-      const maxTileId = (ctx.tilesetTileCount.get(tilesetId) ?? 0) - 1;
+      const maxTileId = ctx.tilesetTileCount.get(tilesetId) ?? 0;
       if (op.fillTileId < 0 || op.fillTileId > maxTileId) {
         errors.push(errInvalidTileId(idx, `${prefix}.fillTileId`,
-          `Tile ID ${op.fillTileId} out of range (0..${maxTileId})`,
+          `Tile ID ${op.fillTileId} out of range (0 empty..${maxTileId})`,
           { tileId: op.fillTileId, maxTileId }));
       }
     }
@@ -298,7 +298,7 @@ function validateTileOp(
 
   const dims = ctx.mapDimensions.get(op.mapId)!;
   const tilesetId = ctx.mapTilesets.get(op.mapId);
-  const maxTileId = tilesetId ? (ctx.tilesetTileCount.get(tilesetId) ?? 0) - 1 : 0;
+  const maxTileId = tilesetId ? (ctx.tilesetTileCount.get(tilesetId) ?? 0) : 0;
 
   if (op.op === 'paintRect') {
     // Rect bounds check
@@ -314,7 +314,7 @@ function validateTileOp(
     // Tile ID check
     if (op.tileId < 0 || op.tileId > maxTileId) {
       errors.push(errInvalidTileId(idx, `${prefix}.tileId`,
-        `Tile ID ${op.tileId} out of range (0..${maxTileId})`,
+        `Tile ID ${op.tileId} out of range (0 empty..${maxTileId})`,
         { tileId: op.tileId, maxTileId }));
     }
   } else if (op.op === 'setTiles') {
@@ -334,7 +334,7 @@ function validateTileOp(
       }
       if (cell.tileId < 0 || cell.tileId > maxTileId) {
         errors.push(errInvalidTileId(idx, `${prefix}.cells[${c}].tileId`,
-          `Tile ID ${cell.tileId} out of range (0..${maxTileId})`,
+          `Tile ID ${cell.tileId} out of range (0 empty..${maxTileId})`,
           { tileId: cell.tileId, maxTileId }));
       }
     }
@@ -436,10 +436,10 @@ function validateEntityOps(
           { requestedId: entity.sprite.tilesetId, availableIds: [...ctx.tilesetIds] }));
       } else {
         // Tile ID must be valid for tileset
-        const maxTileId = (ctx.tilesetTileCount.get(entity.sprite.tilesetId) ?? 0) - 1;
+        const maxTileId = ctx.tilesetTileCount.get(entity.sprite.tilesetId) ?? 0;
         if (entity.sprite.tileId < 0 || entity.sprite.tileId > maxTileId) {
           errors.push(errInvalidTileId(idx, `${prefix}.entity.sprite.tileId`,
-            `Tile ID ${entity.sprite.tileId} out of range (0..${maxTileId})`,
+            `Tile ID ${entity.sprite.tileId} out of range (0 unused..${maxTileId})`,
             { tileId: entity.sprite.tileId, maxTileId, tilesetId: entity.sprite.tilesetId }));
         }
       }

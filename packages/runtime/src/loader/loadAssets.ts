@@ -93,8 +93,11 @@ export function getTileSprite(
   spriteSheet: SpriteSheet,
   tileIndex: number,
 ): Sprite | undefined {
-  const col = tileIndex % spriteSheet.columns;
-  const row = Math.floor(tileIndex / spriteSheet.columns);
+  // Same convention as editor / map layers: 1-based tile id (0 = empty). Tile 1 = top-left cell.
+  if (tileIndex <= 0) return undefined;
+  const i = tileIndex - 1;
+  const col = i % spriteSheet.columns;
+  const row = Math.floor(i / spriteSheet.columns);
   return spriteSheet.getSprite(col, row);
 }
 

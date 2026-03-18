@@ -149,12 +149,12 @@ export function validateProject(data: unknown): ValidationResult {
       for (const [layerName, layer] of Object.entries(map.tileLayers)) {
         for (let i = 0; i < layer.data.length; i++) {
           const tileIndex = layer.data[i];
-          if (tileIndex !== 0 && tileIndex >= tileset.tileCount) {
+          if (tileIndex !== 0 && tileIndex > tileset.tileCount) {
             errors.push({
               code: ValidationErrorCode.TILE_INDEX_OUT_OF_BOUNDS,
-              message: `Tile index ${tileIndex} exceeds tileset bounds (max: ${tileset.tileCount - 1}) in layer '${layerName}' of map '${mapId}'`,
+              message: `Tile index ${tileIndex} exceeds tileset bounds (max: ${tileset.tileCount}) in layer '${layerName}' of map '${mapId}'`,
               path: `maps.${mapId}.tileLayers.${layerName}.data[${i}]`,
-              suggestion: `Tile indices must be 0 (empty) or 1-${tileset.tileCount - 1} for tileset '${map.tilesetId}'`,
+              suggestion: `Tile indices must be 0 (empty) or 1-${tileset.tileCount} for tileset '${map.tilesetId}'`,
             });
           }
         }

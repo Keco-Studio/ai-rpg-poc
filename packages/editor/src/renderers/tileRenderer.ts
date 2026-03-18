@@ -49,8 +49,8 @@ export function renderTileLayers(
         const tileId = layer.data[y * map.width + x];
         if (tileId === 0) continue; // Skip empty tiles
 
-        if (tilesetImage) {
-          // Draw from tileset image
+        if (tilesetImage && tileId <= tileset.tileCount) {
+          // Draw from tileset image (1-based tile id)
           const srcX = ((tileId - 1) % cols) * tileW;
           const srcY = Math.floor((tileId - 1) / cols) * tileH;
           ctx.drawImage(

@@ -15,6 +15,7 @@ import { renderTriggers } from '../renderers/triggerRenderer.js';
 import { useMapInteraction } from '../hooks/useMapInteraction.js';
 import type { CellChange } from '../state/types.js';
 import type { PatchOp } from '@ai-rpg-maker/shared';
+import { tilesetImageUrl } from '../editorAssetBase.js';
 
 interface InternalMapViewportProps extends MapViewportProps {
   onBeginTransaction: () => void;
@@ -40,6 +41,7 @@ export function MapViewport({
 }: InternalMapViewportProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dirtyRef = useRef(true);
+  const [tilesetImage, setTilesetImage] = useState<HTMLImageElement | null>(null);
   const [panX, setPanX] = useState(0);
   const [panY, setPanY] = useState(0);
   const [zoom, setZoom] = useState(2);
@@ -47,6 +49,28 @@ export function MapViewport({
   const panStart = useRef({ x: 0, y: 0 });
 
   const tileSize = tileset.tileWidth;
+
+  useEffect(() => {
+    const url = tilesetImageUrl(tileset.imagePath);
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const done = () => {
+      dirtyRef.current = true;
+    };
+    img.onload = () => {
+      setTilesetImage(img);
+      done();
+    };
+    img.onerror = () => {
+      setTilesetImage(null);
+      done();
+    };
+    img.src = url;
+    return () => {
+      img.onload = null;
+      img.onerror = null;
+    };
+  }, [tileset.imagePath]);
 
   const interaction = useMapInteraction(
     {
@@ -72,7 +96,7 @@ export function MapViewport({
   // Mark dirty when map/tool state changes
   useEffect(() => {
     dirtyRef.current = true;
-  }, [map, activeTool, activeLayerId, selectedTileId, panX, panY, zoom]);
+  }, [map, activeTool, activeLayerId, selectedTileId, panX, panY, zoom, tilesetImage]);
 
   // Render loop
   useEffect(() => {
@@ -98,7 +122,7 @@ export function MapViewport({
         ctx.scale(zoom, zoom);
 
         // Render tile layers
-        renderTileLayers(ctx, map, tileset, null, activeLayerId);
+        renderTileLayers(ctx, map, tileset, tilesetImage, activeLayerId);
 
         // Render grid
         renderGrid(ctx, map, tileSize);
@@ -109,7 +133,7 @@ export function MapViewport({
         }
 
         // Render entities
-        renderEntities(ctx, map, entityDefs, tileSize);
+        renderEntities(ctx, map, entityDefs, tileset, tilesetImage, tileSize);
 
         // Render triggers
         renderTriggers(ctx, map, tileSize);
@@ -122,7 +146,7 @@ export function MapViewport({
 
     animId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(animId);
-  }, [map, tileset, activeTool, activeLayerId, tileSize, panX, panY, zoom, entityDefs]);
+  }, [map, tileset, tilesetImage, activeTool, activeLayerId, tileSize, panX, panY, zoom, entityDefs]);
 
   // Pan handling with middle mouse button
   const handleMouseDown = useCallback(
