@@ -84,6 +84,11 @@ export interface EditorState {
   selectedTileId: number;
   /** Entity definition ID selected for placement */
   selectedEntityDefId: string | null;
+  /** Override for next entity placement only (does not change entity def) */
+  placementOverride: {
+    visualId?: 'tileset' | 'warriorBlue' | 'archerGreen';
+    battleProfile?: { maxHp: number; atk: number; def: number };
+  } | null;
   /** In-progress gesture transaction, or null when idle */
   transaction: Transaction | null;
   /** Metadata for history entries (parallel to HistoryStack internals) */
@@ -103,6 +108,21 @@ export type EditorAction =
   | { type: 'SET_TOOL'; tool: ToolType }
   | { type: 'SET_TILE'; tileId: number }
   | { type: 'SET_ENTITY_DEF'; entityDefId: string | null }
+  | {
+      type: 'UPDATE_ENTITY_DEF';
+      entityDefId: string;
+      updates: Partial<{
+        visualId?: 'warriorBlue' | 'archerGreen';
+        battleProfile: { maxHp: number; atk: number; def: number };
+      }>;
+    }
+  | {
+      type: 'SET_PLACEMENT_OVERRIDE';
+      override: {
+        visualId?: 'tileset' | 'warriorBlue' | 'archerGreen';
+        battleProfile?: { maxHp: number; atk: number; def: number };
+      } | null;
+    }
   | { type: 'BEGIN_TRANSACTION'; transaction: Transaction }
   | { type: 'ADD_CELLS'; cells: CellChange[] }
   | { type: 'ADD_OPS'; ops: PatchOp[] }

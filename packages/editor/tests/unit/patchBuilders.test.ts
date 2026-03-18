@@ -166,6 +166,24 @@ describe('entity ops', () => {
     }
   });
 
+  it('buildPlaceEntityOp includes overrides when provided', () => {
+    const override = { visualId: 'archerGreen' as const, battleProfile: { maxHp: 68, atk: 7, def: 2 } };
+    const op = buildPlaceEntityOp('map:test', 'entity:guard', 5, 10, override);
+    expect(op.op).toBe('placeEntity');
+    if (op.op === 'placeEntity') {
+      expect(op.instance.overrides).toEqual({ visualId: 'archerGreen', battleProfile: { maxHp: 68, atk: 7, def: 2 } });
+    }
+  });
+
+  it('buildPlaceEntityOp converts tileset to null in overrides', () => {
+    const override = { visualId: 'tileset' as const, battleProfile: { maxHp: 72, atk: 8, def: 3 } };
+    const op = buildPlaceEntityOp('map:test', 'entity:guard', 5, 10, override);
+    expect(op.op).toBe('placeEntity');
+    if (op.op === 'placeEntity') {
+      expect(op.instance.overrides).toEqual({ visualId: null, battleProfile: { maxHp: 72, atk: 8, def: 3 } });
+    }
+  });
+
   it('buildMoveEntityOp creates a moveEntity op', () => {
     const op = buildMoveEntityOp('map:test', 'instance:guard-1', 7, 8);
     expect(op.op).toBe('moveEntity');

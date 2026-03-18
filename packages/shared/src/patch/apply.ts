@@ -359,10 +359,13 @@ function applyPlaceEntity(
   inverseOps: PatchOp[],
 ): Project {
   const map = project.maps[op.mapId];
+  const overrides = op.instance.overrides;
+  const hasOverrides = overrides != null && typeof overrides === 'object' && Object.keys(overrides).length > 0;
   const newInstance: EntityInstance = {
     instanceId: op.instance.id,
     entityDefId: op.instance.entityId,
     position: { x: op.instance.x, y: op.instance.y },
+    ...(hasOverrides ? { overrides } : {}),
   };
 
   const updatedMap: GameMap = {
@@ -424,7 +427,7 @@ function applyDeleteEntity(
   const map = project.maps[op.mapId];
   const entity = map.entities.find(e => e.instanceId === op.instanceId)!;
 
-  // Inverse: re-place the entity
+  // Inverse: re-place the entity (preserve overrides)
   inverseOps.push({
     op: 'placeEntity',
     mapId: op.mapId,
@@ -433,6 +436,7 @@ function applyDeleteEntity(
       entityId: entity.entityDefId,
       x: entity.position.x,
       y: entity.position.y,
+      ...(entity.overrides && Object.keys(entity.overrides).length > 0 ? { overrides: entity.overrides } : {}),
     },
   });
 

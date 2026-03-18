@@ -3,6 +3,7 @@
  */
 export {
   loadProject,
+  loadProjectFromData,
   loadTilesetImage,
   sliceTileset,
   getTileSprite,

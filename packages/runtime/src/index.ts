@@ -6,8 +6,9 @@
  */
 
 import { createEngine } from './game/createEngine.js';
-import { loadProject, loadTilesetImage, sliceTileset } from './loader/loadAssets.js';
+import { loadProject, loadProjectFromData, loadTilesetImage, sliceTileset } from './loader/loadAssets.js';
 import { compileMapScene } from './compiler/compileMapScene.js';
+import { loadBattleCharacterSheets } from './battle/characterSheets.js';
 import { DebugOverlay } from './ui/debugOverlay.js';
 
 /** Default project path (relative to Vite public/dev server root) */
@@ -32,15 +33,29 @@ function resolveProjectPaths(): { projectUrl: string; assetsBase: string } {
   return { projectUrl: DEFAULT_PROJECT_URL, assetsBase: DEFAULT_ASSETS_BASE };
 }
 
+const IMPORTED_PROJECT_KEY = 'aiRpgRuntime_importedProject';
+
 async function main(): Promise<void> {
   console.log('[RPG Runtime] Starting...');
 
   try {
-    // Step 1: Load and validate project
-    const { projectUrl, assetsBase } = resolveProjectPaths();
-    console.log(`[RPG Runtime] Loading project from: ${projectUrl}`);
-    const project = await loadProject(projectUrl);
-    console.log(`[RPG Runtime] Project loaded: "${project.metadata.name}"`);
+    // Step 1: Load and validate project (from import or URL)
+    let project: Awaited<ReturnType<typeof loadProject>>;
+    let assetsBase: string;
+
+    const importedJson = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(IMPORTED_PROJECT_KEY) : null;
+    if (importedJson) {
+      const data = JSON.parse(importedJson);
+      project = loadProjectFromData(data);
+      assetsBase = DEFAULT_ASSETS_BASE;
+      console.log(`[RPG Runtime] Loaded imported project: "${project.metadata.name}"`);
+    } else {
+      const { projectUrl, assetsBase: base } = resolveProjectPaths();
+      assetsBase = base;
+      console.log(`[RPG Runtime] Loading project from: ${projectUrl}`);
+      project = await loadProject(projectUrl);
+      console.log(`[RPG Runtime] Project loaded: "${project.metadata.name}"`);
+    }
 
     // Step 2: Create engine with pixel-crisp settings
     const tileSize = project.config.tileSize;
@@ -68,6 +83,14 @@ async function main(): Promise<void> {
     const tilesetImage = await loadTilesetImage(tileset, assetsBase);
     const spriteSheet = sliceTileset(tilesetImage, tileset);
 
+    let battleSheets: Awaited<ReturnType<typeof loadBattleCharacterSheets>> | null = null;
+    try {
+      battleSheets = await loadBattleCharacterSheets();
+      console.log('[RPG Runtime] Battle character sheets loaded (Warrior / Archer).');
+    } catch (e) {
+      console.warn('[RPG Runtime] Battle sheets unavailable (place PNGs under repo /characters):', e);
+    }
+
     // Step 4: Create debug overlay
     const debugOverlay = new DebugOverlay();
 
@@ -80,6 +103,7 @@ async function main(): Promise<void> {
       spriteSheet,
       tileSize,
       debugOverlay,
+      battleSheets,
     );
 
     // Step 6: Add scene and start game

@@ -12,6 +12,7 @@ import { compileCollision } from './compileCollision.js';
 import { compileEntities } from './compileEntities.js';
 import { compileTriggers } from './compileTriggers.js';
 import type { DebugOverlay } from '../ui/debugOverlay.js';
+import { attachBattleDemo } from '../battle/battleDemo.js';
 
 /**
  * Compiles a GameMap into an Excalibur Scene.
@@ -37,6 +38,7 @@ export function compileMapScene(
   spriteSheet: SpriteSheet,
   tileSize: number,
   debugOverlay: DebugOverlay,
+  battleSheets: { warrior: SpriteSheet; archer: SpriteSheet } | null,
 ): Scene {
   const scene = new Scene();
 
@@ -53,14 +55,14 @@ export function compileMapScene(
   // Compile collision
   const collision = compileCollision(map);
 
-  // Compile entities (player + NPCs)
-  const { player, npcs } = compileEntities(
+  const { player, npcs, worldEntities } = compileEntities(
     map,
     project,
     spriteSheet,
     tileSize,
     collision,
     debugOverlay,
+    battleSheets,
   );
 
   // Add NPCs to scene
@@ -72,9 +74,26 @@ export function compileMapScene(
   if (player) {
     scene.add(player);
 
-    // Camera follows player
-    scene.camera.strategy.lockToActor(player);
+    // Camera strategy:
+    // - Default: center camera on full map, keep fixed (better for embedding in other apps)
+    // - Can be toggled to follow player in future if needed.
+    const mapPixelWidth = map.width * tileSize;
+    const mapPixelHeight = map.height * tileSize;
+    scene.camera.pos.x = mapPixelWidth / 2;
+    scene.camera.pos.y = mapPixelHeight / 2;
   }
+
+  attachBattleDemo({
+    engine,
+    scene,
+    player,
+    npcs,
+    worldEntities,
+    tileSize,
+    mapWidth: map.width,
+    mapHeight: map.height,
+    battleSheets,
+  });
 
   // Compile triggers
   const triggerSystem = compileTriggers(map, project, debugOverlay);

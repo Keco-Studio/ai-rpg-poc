@@ -220,6 +220,23 @@ describe('applyPatch - entity operations', () => {
     expect(placed!.position).toEqual({ x: 3, y: 3 });
   });
 
+  it('places an entity instance with overrides (visualId, battleProfile)', () => {
+    const result = applyPatch(baseProject, makePatch([{
+      op: 'placeEntity',
+      mapId: 'village_square',
+      instance: {
+        id: 'archer_1',
+        entityId: 'npc_guard',
+        x: 5,
+        y: 5,
+        overrides: { visualId: 'archerGreen', battleProfile: { maxHp: 68, atk: 7, def: 2 } },
+      },
+    }]));
+    const placed = result.project.maps['village_square'].entities.find(e => e.instanceId === 'archer_1');
+    expect(placed).toBeDefined();
+    expect(placed!.overrides).toEqual({ visualId: 'archerGreen', battleProfile: { maxHp: 68, atk: 7, def: 2 } });
+  });
+
   it('moves an entity instance', () => {
     const result = applyPatch(baseProject, makePatch([{
       op: 'moveEntity',

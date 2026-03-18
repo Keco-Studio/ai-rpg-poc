@@ -198,8 +198,8 @@ export interface PlaceEntityOp {
     x: number;
     /** Y position on map (tile coordinates) */
     y: number;
-    /** Optional instance properties */
-    props?: Record<string, unknown>;
+    /** Optional instance overrides (visualId, battleProfile, etc.) */
+    overrides?: { visualId?: 'warriorBlue' | 'archerGreen' | null; battleProfile?: { maxHp: number; atk: number; def: number } };
   };
 }
 

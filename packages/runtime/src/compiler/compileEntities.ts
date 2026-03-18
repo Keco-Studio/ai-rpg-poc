@@ -3,51 +3,68 @@
  *
  * Converts schema EntityInstance definitions into Excalibur Actors.
  * Handles player creation with keyboard input, NPC rendering, and interaction.
+ * NPCs with visualId use character sprites; others use tileset.
  */
 
-import { Actor, type Engine, Keys, type SpriteSheet, Vector } from 'excalibur';
-import type { GameMap, EntityInstance, Project } from '@ai-rpg-maker/shared';
+import { Actor, Keys, type SpriteSheet, Vector } from 'excalibur';
+import type { EntityInstance, Project } from '@ai-rpg-maker/shared';
 import { getTileSprite } from '../loader/loadAssets.js';
 import type { CollisionChecker } from './compileCollision.js';
 import type { DebugOverlay } from '../ui/debugOverlay.js';
+import { buildWorldEntity, type WorldEntity } from '../battle/worldEntity.js';
+import { buildBattleAnimations, ROW_DOWN, type CharacterVisualSheet } from '../battle/visualConfig.js';
+import type { VisualId } from '../battle/visualConfig.js';
 
 /** Movement speed in pixels per second */
 const MOVE_SPEED = 160;
-/** Tile movement duration in ms */
-const TILE_MOVE_DURATION = 100;
 
 export interface CompiledEntities {
-  /** The player actor (if player entity exists) */
   player: Actor | null;
-  /** All NPC/entity actors */
   npcs: Actor[];
+  /** instanceId → WorldEntity for battle system */
+  worldEntities: Map<string, WorldEntity>;
 }
+
+export type BattleVisuals = {
+  warrior: SpriteSheet;
+  archer: SpriteSheet;
+} | null;
 
 /**
  * Compiles entity instances into Excalibur Actors.
+ * NPCs with visualId use character sprites; others use tileset.
  *
  * @param map - The game map containing entity instances
  * @param project - Full project for entity def lookups
- * @param spriteSheet - SpriteSheet for sprites
+ * @param spriteSheet - SpriteSheet for tileset fallback
  * @param tileSize - Tile size in pixels
  * @param collision - Collision checker for movement
  * @param debugOverlay - Debug overlay for interaction feedback
- * @returns Compiled player and NPC actors
+ * @param battleVisuals - Loaded character sheets for visualId NPCs
  */
 export function compileEntities(
-  map: GameMap,
+  map: { entities: EntityInstance[] },
   project: Project,
   spriteSheet: SpriteSheet,
   tileSize: number,
   collision: CollisionChecker,
   debugOverlay: DebugOverlay,
+  battleVisuals: BattleVisuals,
 ): CompiledEntities {
   const npcs: Actor[] = [];
+  const worldEntities = new Map<string, WorldEntity>();
 
-  // Compile NPC/entity actors
+  const visualIdToSheet = (vid: VisualId): SpriteSheet | null => {
+    if (!battleVisuals) return null;
+    return vid === 'warriorBlue' ? battleVisuals.warrior : battleVisuals.archer;
+  };
+
   for (const entityInstance of map.entities) {
     const entityDef = project.entityDefs[entityInstance.entityDefId];
     if (!entityDef) continue;
+
+    const worldEntity = buildWorldEntity(entityInstance, entityDef);
+    worldEntities.set(entityInstance.instanceId, worldEntity);
 
     const actor = new Actor({
       pos: new Vector(
@@ -58,14 +75,32 @@ export function compileEntities(
       height: tileSize,
     });
 
-    const sprite = getTileSprite(spriteSheet, entityDef.sprite.tileIndex);
-    if (sprite) {
-      actor.graphics.use(sprite);
+    const effectiveVisualId = (entityInstance.overrides as { visualId?: VisualId } | undefined)?.visualId ?? entityDef.visualId;
+    if (effectiveVisualId && battleVisuals) {
+      const sheet = visualIdToSheet(effectiveVisualId);
+      if (sheet) {
+        const visual: CharacterVisualSheet = {
+          visualId: effectiveVisualId,
+          sheet,
+          defaultRow: ROW_DOWN,
+        };
+        const anims = buildBattleAnimations(visual);
+        if (anims.idle) {
+          actor.graphics.use(anims.idle);
+        }
+        const scale = tileSize / 32;
+        actor.scale = new Vector(scale, scale);
+      }
     }
 
-    // Store entity data for interaction
+    if (!actor.graphics.current) {
+      const sprite = getTileSprite(spriteSheet, entityDef.sprite.tileIndex);
+      if (sprite) actor.graphics.use(sprite);
+    }
+
     (actor as unknown as Record<string, unknown>)['entityInstance'] = entityInstance;
     (actor as unknown as Record<string, unknown>)['entityDef'] = entityDef;
+    (actor as unknown as Record<string, unknown>)['worldEntity'] = worldEntity;
 
     npcs.push(actor);
   }
@@ -196,5 +231,6 @@ export function compileEntities(
   return {
     player,
     npcs,
+    worldEntities,
   };
 }

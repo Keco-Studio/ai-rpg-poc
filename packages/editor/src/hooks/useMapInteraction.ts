@@ -18,11 +18,23 @@ export interface UseMapInteractionOptions {
   activeTool: ToolType;
   selectedTileId: number;
   selectedEntityDefId: string | null;
+  /** Ref with latest selectedEntityDefId (avoids stale closure on quick place after entity selection) */
+  selectedEntityDefIdRef?: React.MutableRefObject<string | null> | null;
+  /** Getter for selected entity def — called at placement time to avoid stale closure */
+  getSelectedEntityDefId?: () => string | null;
   mapId: string;
   layerId: string | null;
   mapWidth: number;
   mapHeight: number;
   tileSize: number;
+  /** Current map entities; used to prevent placing duplicate at same position */
+  entities: Array<{ position: { x: number; y: number } }>;
+  /** Override for this placement only (visualId, battleProfile) */
+  placementOverride: { visualId?: 'tileset' | 'warriorBlue' | 'archerGreen'; battleProfile?: { maxHp: number; atk: number; def: number } } | null;
+  /** Ref with latest placementOverride (avoids stale closure when placing right after dropdown change) */
+  placementOverrideRef?: React.MutableRefObject<{ visualId?: 'tileset' | 'warriorBlue' | 'archerGreen'; battleProfile?: { maxHp: number; atk: number; def: number } } | null> | null;
+  /** Getter for placement override — called at placement time to avoid stale closure */
+  getPlacementOverride?: () => { visualId?: 'tileset' | 'warriorBlue' | 'archerGreen'; battleProfile?: { maxHp: number; atk: number; def: number } } | null;
   onBeginTransaction: () => void;
   onAddCells: (cells: CellChange[]) => void;
   onAddOps: (ops: PatchOp[]) => void;
@@ -82,14 +94,6 @@ export function useMapInteraction(
       const tile = mouseToTile(e, options.tileSize, panX, panY, zoom);
       const clamped = clampTile(tile.x, tile.y);
 
-      console.log('[useMapInteraction] mouseDown:', {
-        tool: options.activeTool,
-        tile: clamped,
-        selectedTileId: options.selectedTileId,
-        mapId: options.mapId,
-        layerId: options.layerId,
-      });
-
       isDragging.current = true;
       lastTile.current = clamped;
       paintedTiles.current.clear();
@@ -99,7 +103,6 @@ export function useMapInteraction(
         options.activeTool === 'erase' ||
         options.activeTool === 'collision'
       ) {
-        console.log('[useMapInteraction] starting brush/erase/collision transaction');
         options.onBeginTransaction();
         const value =
           options.activeTool === 'erase'
@@ -109,19 +112,28 @@ export function useMapInteraction(
               : options.selectedTileId;
         const key = `${clamped.x},${clamped.y}`;
         paintedTiles.current.add(key);
-        console.log('[useMapInteraction] adding cell:', { x: clamped.x, y: clamped.y, value });
         options.onAddCells([{ x: clamped.x, y: clamped.y, value }]);
       } else if (options.activeTool === 'rect') {
         rectStart.current = clamped;
         options.onBeginTransaction();
       } else if (options.activeTool === 'entity') {
-        if (options.selectedEntityDefId) {
+        const entityDefId = options.getSelectedEntityDefId?.() ?? options.selectedEntityDefIdRef?.current ?? options.selectedEntityDefId;
+        if (entityDefId) {
+          const hasEntityAt = options.entities.some(
+            (e) => e.position.x === clamped.x && e.position.y === clamped.y,
+          );
+          if (hasEntityAt) {
+            isDragging.current = false;
+            return;
+          }
           options.onBeginTransaction();
+          const override = options.getPlacementOverride?.() ?? options.placementOverrideRef?.current ?? options.placementOverride;
           const op = buildPlaceEntityOp(
             options.mapId,
-            options.selectedEntityDefId,
+            entityDefId,
             clamped.x,
             clamped.y,
+            override ?? undefined,
           );
           // Pass ops directly to commit to avoid React state batching issues.
           options.onCommitTransaction(undefined, [op]);
@@ -167,7 +179,6 @@ export function useMapInteraction(
 
   const onMouseUp = useCallback(
     (_e: React.MouseEvent<HTMLCanvasElement>) => {
-      console.log('[useMapInteraction] mouseUp, isDragging:', isDragging.current, 'tool:', options.activeTool);
       if (!isDragging.current) return;
       isDragging.current = false;
 
@@ -215,7 +226,6 @@ export function useMapInteraction(
         options.activeTool === 'erase' ||
         options.activeTool === 'collision'
       ) {
-        console.log('[useMapInteraction] committing brush/erase/collision transaction');
         options.onCommitTransaction();
       }
 

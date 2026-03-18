@@ -4,13 +4,18 @@
 
 import React from 'react';
 import type { ProjectBrowserProps } from './types.js';
+import { EntityDefPanel } from './EntityDefPanel.js';
 
 export function ProjectBrowser({
   project,
   activeMapId,
   selectedEntityDefId,
+  activeTool,
+  placementOverride,
   onSelectMap,
   onSelectEntityDef,
+  onUpdateEntityDef,
+  onSetPlacementOverride,
 }: ProjectBrowserProps) {
   const maps = Object.values(project.maps);
   const entityDefs = Object.values(project.entityDefs);
@@ -98,6 +103,16 @@ export function ProjectBrowser({
           </div>
         ))}
       </div>
+
+      {selectedEntityDefId && (
+        <EntityDefPanel
+          entityDef={project.entityDefs[selectedEntityDefId] ?? null}
+          activeTool={activeTool}
+          placementOverride={placementOverride}
+          onUpdate={(updates) => onUpdateEntityDef?.(selectedEntityDefId, updates)}
+          onSetPlacementOverride={onSetPlacementOverride}
+        />
+      )}
     </div>
   );
 }

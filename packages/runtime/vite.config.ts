@@ -1,5 +1,9 @@
 import { defineConfig } from 'vite';
-import { resolve } from 'path';
+import { resolve, join } from 'path';
+import { copyFileSync, mkdirSync, existsSync } from 'fs';
+
+const repoRoot = resolve(__dirname, '../..');
+const BATTLE_PNGS = ['Warrior-Blue.png', 'Archer-Green.png'];
 
 export default defineConfig({
   root: '.',
@@ -55,9 +59,23 @@ export default defineConfig({
           });
         }
 
-        serveDirectory('/examples', resolve(repoRoot, 'examples'));
+        serveDirectory('/examples', join(repoRoot, 'examples'));
+        serveDirectory('/characters', join(repoRoot, 'characters'));
         // Serve project JSON files from the repo root (e.g. /projects/project-123.json)
-        serveDirectory('/projects', resolve(repoRoot, 'projects'));
+        serveDirectory('/projects', join(repoRoot, 'projects'));
+      },
+    },
+    {
+      name: 'copy-battle-characters-to-dist',
+      closeBundle() {
+        const dest = join(__dirname, 'dist', 'characters');
+        mkdirSync(dest, { recursive: true });
+        for (const f of BATTLE_PNGS) {
+          const from = join(repoRoot, 'characters', f);
+          if (existsSync(from)) {
+            copyFileSync(from, join(dest, f));
+          }
+        }
       },
     },
   ],

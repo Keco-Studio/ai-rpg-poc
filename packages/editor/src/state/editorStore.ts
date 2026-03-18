@@ -34,6 +34,7 @@ export function initialEditorState(project: Project): EditorState {
     activeTool: 'brush',
     selectedTileId: 1,
     selectedEntityDefId: null,
+    placementOverride: null,
     transaction: null,
     historyMeta: [],
     undoneCount: 0,
@@ -74,7 +75,26 @@ export function editorReducer(
       return { ...state, selectedTileId: action.tileId };
 
     case 'SET_ENTITY_DEF':
-      return { ...state, selectedEntityDefId: action.entityDefId };
+      return { ...state, selectedEntityDefId: action.entityDefId, placementOverride: null };
+
+    case 'UPDATE_ENTITY_DEF': {
+      const def = state.project.entityDefs[action.entityDefId];
+      if (!def) return state;
+      const updated = { ...def, ...action.updates };
+      return {
+        ...state,
+        project: {
+          ...state.project,
+          entityDefs: {
+            ...state.project.entityDefs,
+            [action.entityDefId]: updated,
+          },
+        },
+      };
+    }
+
+    case 'SET_PLACEMENT_OVERRIDE':
+      return { ...state, placementOverride: action.override };
 
     case 'BEGIN_TRANSACTION':
       return { ...state, transaction: action.transaction };
@@ -102,6 +122,7 @@ export function editorReducer(
     }
 
     case 'COMMIT_TRANSACTION': {
+      const newProject = action.result.project;
       // Truncate redo entries from historyMeta
       const metaAfterTruncate = state.undoneCount > 0
         ? state.historyMeta.slice(0, state.historyMeta.length - state.undoneCount)
@@ -109,7 +130,7 @@ export function editorReducer(
 
       return {
         ...state,
-        project: action.result.project,
+        project: newProject,
         transaction: null,
         historyMeta: [...metaAfterTruncate, action.meta],
         undoneCount: 0,

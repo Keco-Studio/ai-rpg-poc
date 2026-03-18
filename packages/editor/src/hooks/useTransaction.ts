@@ -63,7 +63,6 @@ export function useTransaction(
     // Use state.transaction if available, otherwise fall back to the ref
     // (handles same-event begin+commit where React hasn't re-rendered yet).
     const baseTx = state.transaction ?? pendingTxRef.current;
-    console.log('[useTransaction] commitTransaction called, has transaction:', !!baseTx);
     if (!baseTx) return;
 
     // Merge any pending cells/ops that may not have been processed by the
@@ -80,15 +79,11 @@ export function useTransaction(
         }
       : baseTx;
 
-    console.log('[useTransaction] transaction cells:', mergedTransaction.cells.length, 'ops:', mergedTransaction.entityOps.length);
-
     const result = txManagerRef.current.commit(
       mergedTransaction,
       state.project,
       state.selectedTileId,
     );
-
-    console.log('[useTransaction] commit result:', !!result);
 
     if (result) {
       // Also push to the HistoryStack for undo/redo support
@@ -98,9 +93,7 @@ export function useTransaction(
         result: result.result,
         meta: result.meta,
       });
-      console.log('[useTransaction] transaction committed successfully');
     } else {
-      console.log('[useTransaction] transaction commit failed, cancelling');
       dispatch({ type: 'CANCEL_TRANSACTION' });
     }
     pendingTxRef.current = null;

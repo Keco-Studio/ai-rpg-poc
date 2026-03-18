@@ -1,11 +1,19 @@
 /**
  * Entity Renderer
  *
- * Draws each entity instance. Prefer real sprite from tileset; fall back to
- * colored rectangle with type label when sprite is unavailable.
+ * Draws each entity instance. When entity has visualId, uses character sprite;
+ * otherwise uses tileset tile. Fallback to colored rectangle when no sprite.
  */
 
 import type { GameMap, EntityDef, Tileset } from '@ai-rpg-maker/shared';
+
+const CHAR_FRAME = 32;
+const ROW_DOWN = 0;
+
+export type CharacterImages = {
+  warriorBlue: HTMLImageElement | null;
+  archerGreen: HTMLImageElement | null;
+};
 
 /**
  * Render entity instances on the map.
@@ -17,6 +25,7 @@ export function renderEntities(
   tileset: Tileset,
   tilesetImage: HTMLImageElement | null,
   tileSize: number,
+  characterImages?: CharacterImages,
 ): void {
   const cols = tileset.columns;
   const tileW = tileset.tileWidth;
@@ -26,6 +35,37 @@ export function renderEntities(
     const def = entityDefs[entity.entityDefId];
     const px = entity.position.x * tileSize;
     const py = entity.position.y * tileSize;
+
+    // visualId: null in overrides = explicitly use tileset; undefined = use def
+    const rawVisualId = entity.overrides && 'visualId' in entity.overrides
+      ? entity.overrides.visualId
+      : def?.visualId;
+    const visualId = rawVisualId === null ? undefined : (rawVisualId ?? def?.visualId);
+    const charImg =
+      characterImages && visualId
+        ? visualId === 'warriorBlue'
+          ? characterImages.warriorBlue
+          : characterImages.archerGreen
+        : null;
+    if (charImg?.complete && charImg.naturalWidth > 0) {
+      const srcY = ROW_DOWN * CHAR_FRAME;
+      ctx.globalAlpha = 1;
+      ctx.drawImage(
+        charImg,
+        0,
+        srcY,
+        CHAR_FRAME,
+        CHAR_FRAME,
+        px,
+        py,
+        tileSize,
+        tileSize,
+      );
+      ctx.strokeStyle = '#ffffffaa';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(px + 0.5, py + 0.5, tileSize - 1, tileSize - 1);
+      continue;
+    }
 
     const tileIndex = def?.sprite?.tileIndex ?? 0;
     const canDrawSprite =

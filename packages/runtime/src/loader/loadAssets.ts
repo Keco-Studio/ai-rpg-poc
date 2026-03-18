@@ -27,6 +27,17 @@ export async function loadProject(url: string): Promise<Project> {
   }
 
   const data = await response.json();
+  return loadProjectFromData(data);
+}
+
+/**
+ * Validates and returns a project from raw JSON data (e.g. from file import).
+ *
+ * @param data - Parsed project JSON object
+ * @returns Validated Project object
+ * @throws Error with validation details if project is invalid
+ */
+export function loadProjectFromData(data: unknown): Project {
   const result = validateProject(data);
 
   if (!result.valid) {

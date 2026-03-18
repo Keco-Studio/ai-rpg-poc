@@ -168,6 +168,14 @@ export const EntityInteractionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('custom'), data: CustomInteractionSchema }),
 ]);
 
+/** Battle profile for entities that can participate in combat */
+export const BattleProfileSchema = z.object({
+  maxHp: z.number().int().positive().default(72),
+  atk: z.number().int().min(0).default(8),
+  def: z.number().int().min(0).default(3),
+  skillIds: z.array(z.string()).optional(),
+});
+
 /**
  * Reusable template for game entities (NPCs, chests, doors, etc.).
  * Each EntityDef defines appearance and behavior for a class of entities.
@@ -179,13 +187,17 @@ export const EntityDefSchema = z.object({
   type: EntityTypeSchema,
   /** Display name */
   name: z.string().min(1),
-  /** Sprite information */
+  /** Sprite information (fallback when visualId absent) */
   sprite: z.object({
     tilesetId: z.string().min(1),
     tileIndex: z.number().int().min(0),
   }),
   /** Interaction behavior (optional for decoration type) */
   interaction: EntityInteractionSchema.optional(),
+  /** Character sprite sheet ID for map + battle (e.g. warriorBlue, archerGreen) */
+  visualId: z.enum(['warriorBlue', 'archerGreen']).optional(),
+  /** Battle stats when entity can fight */
+  battleProfile: BattleProfileSchema.optional(),
   /** Optional metadata */
   metadata: z
     .object({
@@ -211,6 +223,9 @@ export const EntityInstanceSchema = z.object({
     .object({
       name: z.string().optional(),
       interaction: EntityInteractionSchema.optional(),
+      /** warriorBlue | archerGreen = character sprite; null = use tileset tile */
+      visualId: z.enum(['warriorBlue', 'archerGreen']).optional().nullable(),
+      battleProfile: BattleProfileSchema.optional(),
     })
     .optional(),
 });
@@ -440,6 +455,7 @@ export type GameConfig = z.infer<typeof GameConfigSchema>;
 export type Tileset = z.infer<typeof TilesetSchema>;
 export type TileLayer = z.infer<typeof TileLayerSchema>;
 export type EntityType = z.infer<typeof EntityTypeSchema>;
+export type BattleProfile = z.infer<typeof BattleProfileSchema>;
 export type EntityDef = z.infer<typeof EntityDefSchema>;
 export type EntityInteraction = z.infer<typeof EntityInteractionSchema>;
 export type EntityInstance = z.infer<typeof EntityInstanceSchema>;

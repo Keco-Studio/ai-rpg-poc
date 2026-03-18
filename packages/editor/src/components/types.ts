@@ -37,8 +37,19 @@ export interface ProjectBrowserProps {
   project: Project;
   activeMapId: string | null;
   selectedEntityDefId: string | null;
+  /** When entity tool: edits apply to next placement only */
+  activeTool: ToolType;
+  placementOverride: { visualId?: 'tileset' | 'warriorBlue' | 'archerGreen'; battleProfile?: { maxHp: number; atk: number; def: number } } | null;
   onSelectMap: (mapId: string) => void;
   onSelectEntityDef: (entityDefId: string) => void;
+  onUpdateEntityDef?: (
+    entityDefId: string,
+    updates: Partial<{
+      visualId?: 'warriorBlue' | 'archerGreen';
+      battleProfile: { maxHp: number; atk: number; def: number };
+    }>,
+  ) => void;
+  onSetPlacementOverride: (override: ProjectBrowserProps['placementOverride']) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -58,8 +69,18 @@ export interface MapViewportProps {
   activeLayerId: string | null;
   /** Currently selected entity def ID (for entity tool) */
   selectedEntityDefId: string | null;
+  /** Ref with latest selectedEntityDefId (avoids stale closure on quick place after entity selection) */
+  selectedEntityDefIdRef?: React.MutableRefObject<string | null>;
+  /** Getter for selected entity def — called at placement time to avoid stale closure */
+  getSelectedEntityDefId?: () => string | null;
   /** Entity definitions (for rendering entity instances) */
   entityDefs: Record<string, EntityDef>;
+  /** Override for next entity placement only */
+  placementOverride: { visualId?: 'tileset' | 'warriorBlue' | 'archerGreen'; battleProfile?: { maxHp: number; atk: number; def: number } } | null;
+  /** Ref with latest placementOverride (avoids stale closure on quick place after dropdown change) */
+  placementOverrideRef?: React.MutableRefObject<{ visualId?: 'tileset' | 'warriorBlue' | 'archerGreen'; battleProfile?: { maxHp: number; atk: number; def: number } } | null>;
+  /** Getter for placement override — called at placement time to avoid stale closure */
+  getPlacementOverride?: () => { visualId?: 'tileset' | 'warriorBlue' | 'archerGreen'; battleProfile?: { maxHp: number; atk: number; def: number } } | null;
   /** Callback when a gesture produces a patch transaction */
   onTransactionCommit: (cells: Array<{ x: number; y: number; value: number }>) => void;
   /** Callback when entity/trigger ops are produced */

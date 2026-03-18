@@ -19,18 +19,75 @@
     }
 
     #game-container {
+      position: relative;
       display: flex;
       justify-content: center;
       align-items: center;
       width: 100%;
       height: 100%;
+      overflow: hidden;
     }
 
     #game-canvas {
+      /* Pixel art: nearest-neighbor scaling to avoid blur when zoomed */
+      image-rendering: -moz-crisp-edges;
       image-rendering: pixelated;
       image-rendering: crisp-edges;
-      /* Ensure no browser-level smoothing */
       -ms-interpolation-mode: nearest-neighbor;
+      /* Scale 4x on 1x display; 2x on 2x display so final pixels match physical */
+      transform: scale(var(--runtime-scale, 4));
+      transform-origin: center center;
+    }
+
+    #toolbar {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      z-index: 200;
+      display: flex;
+      gap: 8px;
+    }
+
+    #demo-battle-btn,
+    #import-json-btn,
+    #load-default-btn {
+      padding: 6px 10px;
+      font-size: 12px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      border-radius: 4px;
+      border: none;
+      cursor: pointer;
+    }
+
+    #demo-battle-btn {
+      background: rgba(34, 197, 94, 0.9);
+      color: #020617;
+    }
+
+    #demo-battle-btn:hover {
+      background: rgba(34, 197, 94, 1);
+    }
+
+    #import-json-btn {
+      background: rgba(59, 130, 246, 0.9);
+      color: #fff;
+    }
+
+    #import-json-btn:hover {
+      background: rgba(59, 130, 246, 1);
+    }
+
+    #load-default-btn {
+      background: rgba(100, 116, 139, 0.9);
+      color: #fff;
+    }
+
+    #load-default-btn:hover {
+      background: rgba(100, 116, 139, 1);
+    }
+
+    #import-json-input {
+      display: none;
     }
 
     #error-overlay {
@@ -97,12 +154,93 @@
 <body>
   <div id="game-container">
     <canvas id="game-canvas"></canvas>
+    <div id="toolbar">
+      <button id="import-json-btn" type="button">Import JSON</button>
+      <input id="import-json-input" type="file" accept=".json,application/json" />
+      <button id="load-default-btn" type="button">Load Default</button>
+      <button id="demo-battle-btn" type="button">Play Demo Battle (B)</button>
+    </div>
   </div>
   <div id="error-overlay">
     <h1>Project Validation Failed</h1>
     <div id="error-list"></div>
   </div>
   <div id="debug-overlay"></div>
+  <script>
+    (function setRuntimeScale() {
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      var vw = 256;
+      var vh = 192;
+      function calc() {
+        var scale = Math.max(
+          Math.ceil(window.innerWidth / vw),
+          Math.ceil(window.innerHeight / vh)
+        );
+        scale = Math.ceil(scale * 1.25);
+        scale = Math.max(2, Math.min(scale, 48));
+        document.documentElement.style.setProperty('--runtime-scale', String(scale / dpr));
+      }
+      calc();
+      window.addEventListener('resize', calc);
+    })();
+  </script>
   <script type="module" src="/src/index.ts"></script>
+  <script>
+    // Import JSON: file picker -> validate -> sessionStorage -> reload
+    (function setupImportJson() {
+      const btn = document.getElementById('import-json-btn');
+      const input = document.getElementById('import-json-input');
+      if (!btn || !input) return;
+      btn.addEventListener('click', () => input.click());
+      input.addEventListener('change', function () {
+        const file = this.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function () {
+          try {
+            const text = typeof reader.result === 'string' ? reader.result : '';
+            const data = JSON.parse(text);
+            if (!data || typeof data !== 'object') throw new Error('Invalid JSON');
+            if (!data.metadata || !data.config || !data.maps) throw new Error('Not a valid project JSON (missing metadata/config/maps)');
+            sessionStorage.setItem('aiRpgRuntime_importedProject', text);
+            location.reload();
+          } catch (e) {
+            alert('Import failed: ' + (e instanceof Error ? e.message : String(e)));
+          }
+        };
+        reader.readAsText(file);
+        input.value = '';
+      });
+    })();
+
+    // Load default: clear imported project and reload
+    (function setupLoadDefault() {
+      const btn = document.getElementById('load-default-btn');
+      if (!btn) return;
+      btn.addEventListener('click', function () {
+        sessionStorage.removeItem('aiRpgRuntime_importedProject');
+        location.reload();
+      });
+    })();
+
+    // Hook up demo battle button + B key once runtime is ready
+    (function pollBattleApi() {
+      const btn = document.getElementById('demo-battle-btn');
+      if (!btn) return;
+      const api = window.aiRpgBattle;
+      if (!api || typeof api.playDemo !== 'function') {
+        setTimeout(pollBattleApi, 300);
+        return;
+      }
+      btn.addEventListener('click', () => {
+        api.playDemo();
+      });
+      window.addEventListener('keydown', (e) => {
+        if (e.key && e.key.toLowerCase() === 'b') {
+          api.playDemo();
+        }
+      });
+    })();
+  </script>
 </body>
 </html>

@@ -6,7 +6,7 @@
  * Wraps children in EditorProvider context. Loads demo project on mount.
  */
 
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import type { EditorShellProps } from './types.js';
 import { EditorProvider, useEditorStore } from '../hooks/useEditorStore.js';
 import { ToolBar } from './ToolBar.js';
@@ -40,6 +40,15 @@ function EditorShellInner({ aiProvider }: { aiProvider: AIProvider }) {
   } = useTransaction(state, dispatch);
 
   const [conflictData, setConflictData] = React.useState<ConflictDetectionResult | null>(null);
+
+  // Ref for placementOverride so click handler gets latest value (avoids stale closure before re-render).
+  const placementOverrideRef = useRef<{ visualId?: 'tileset' | 'warriorBlue' | 'archerGreen'; battleProfile?: { maxHp: number; atk: number; def: number } } | null>(null);
+  placementOverrideRef.current = state.placementOverride;
+
+  // Ref for selectedEntityDefId — avoids stale closure when user selects entity then immediately clicks map
+  // (React may not have re-rendered yet, so options.selectedEntityDefId would still be the previous value).
+  const selectedEntityDefIdRef = useRef<string | null>(null);
+  selectedEntityDefIdRef.current = state.selectedEntityDefId;
 
   // Current map and tileset
   const activeMap = state.activeMapId
@@ -76,6 +85,8 @@ function EditorShellInner({ aiProvider }: { aiProvider: AIProvider }) {
       if (tool === 'entity' && !state.selectedEntityDefId) {
         const defIds = Object.keys(state.project.entityDefs);
         if (defIds.length > 0) {
+          placementOverrideRef.current = null;
+          selectedEntityDefIdRef.current = defIds[0];
           dispatch({ type: 'SET_ENTITY_DEF', entityDefId: defIds[0] });
         }
       }
@@ -125,10 +136,49 @@ function EditorShellInner({ aiProvider }: { aiProvider: AIProvider }) {
     [dispatch],
   );
 
-  // Entity def selection
+  // Entity def selection — clear placement override when switching entity def
   const handleSelectEntityDef = useCallback(
-    (entityDefId: string) => dispatch({ type: 'SET_ENTITY_DEF', entityDefId }),
+    (entityDefId: string) => {
+      placementOverrideRef.current = null;
+      selectedEntityDefIdRef.current = entityDefId;
+      dispatch({ type: 'SET_ENTITY_DEF', entityDefId });
+    },
     [dispatch],
+  );
+
+  // Entity def updates (visualId, battleProfile) — when NOT entity tool
+  const handleUpdateEntityDef = useCallback(
+    (
+      entityDefId: string,
+      updates: Partial<{
+        visualId?: 'warriorBlue' | 'archerGreen';
+        battleProfile: { maxHp: number; atk: number; def: number };
+      }>,
+    ) => {
+      dispatch({ type: 'UPDATE_ENTITY_DEF', entityDefId, updates });
+    },
+    [dispatch],
+  );
+
+  // Placement override — when entity tool, only affects next placement
+  const handleSetPlacementOverride = useCallback(
+    (override: { visualId?: 'tileset' | 'warriorBlue' | 'archerGreen'; battleProfile?: { maxHp: number; atk: number; def: number } } | null) => {
+      placementOverrideRef.current = override;
+      dispatch({ type: 'SET_PLACEMENT_OVERRIDE', override });
+    },
+    [dispatch],
+  );
+
+  // Getter for placement override — called at placement time to avoid stale closure
+  const getPlacementOverride = useCallback(
+    () => placementOverrideRef.current ?? state.placementOverride,
+    [state.placementOverride],
+  );
+
+  // Getter for selected entity def — called at placement time to avoid stale closure
+  const getSelectedEntityDefId = useCallback(
+    () => selectedEntityDefIdRef.current ?? state.selectedEntityDefId,
+    [state.selectedEntityDefId],
   );
 
   // Transaction callbacks for MapViewport
@@ -231,8 +281,12 @@ function EditorShellInner({ aiProvider }: { aiProvider: AIProvider }) {
           project={state.project}
           activeMapId={state.activeMapId}
           selectedEntityDefId={state.selectedEntityDefId}
+          activeTool={state.activeTool}
+          placementOverride={state.placementOverride}
           onSelectMap={handleSelectMap}
           onSelectEntityDef={handleSelectEntityDef}
+          onUpdateEntityDef={handleUpdateEntityDef}
+          onSetPlacementOverride={handleSetPlacementOverride}
         />
 
         {/* Center - Map Viewport */}
@@ -245,7 +299,12 @@ function EditorShellInner({ aiProvider }: { aiProvider: AIProvider }) {
               selectedTileId={state.selectedTileId}
               activeLayerId={state.activeLayerId}
               selectedEntityDefId={state.selectedEntityDefId}
+              selectedEntityDefIdRef={selectedEntityDefIdRef}
+              getSelectedEntityDefId={getSelectedEntityDefId}
               entityDefs={state.project.entityDefs}
+              placementOverride={state.placementOverride}
+              placementOverrideRef={placementOverrideRef}
+              getPlacementOverride={getPlacementOverride}
               onTransactionCommit={() => {}}
               onOpsCommit={() => {}}
               onBeginTransaction={handleBeginTransaction}

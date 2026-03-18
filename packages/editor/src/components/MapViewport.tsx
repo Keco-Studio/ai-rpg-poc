@@ -10,12 +10,17 @@ import React, { useRef, useEffect, useCallback, useState } from 'react';
 import type { MapViewportProps } from './types.js';
 import { renderTileLayers, renderGrid } from '../renderers/tileRenderer.js';
 import { renderCollisionOverlay } from '../renderers/collisionRenderer.js';
-import { renderEntities } from '../renderers/entityRenderer.js';
+import {
+  renderEntities,
+  type CharacterImages,
+} from '../renderers/entityRenderer.js';
 import { renderTriggers } from '../renderers/triggerRenderer.js';
 import { useMapInteraction } from '../hooks/useMapInteraction.js';
 import type { CellChange } from '../state/types.js';
 import type { PatchOp } from '@ai-rpg-maker/shared';
 import { tilesetImageUrl } from '../editorAssetBase.js';
+
+const ZOOM_LEVELS = [0.5, 1, 2, 3, 4];
 
 interface InternalMapViewportProps extends MapViewportProps {
   onBeginTransaction: () => void;
@@ -32,7 +37,12 @@ export function MapViewport({
   selectedTileId,
   activeLayerId,
   selectedEntityDefId,
+  selectedEntityDefIdRef,
+  getSelectedEntityDefId,
   entityDefs,
+  placementOverride,
+  placementOverrideRef,
+  getPlacementOverride,
   onBeginTransaction,
   onAddCells,
   onAddOps,
@@ -41,10 +51,16 @@ export function MapViewport({
 }: InternalMapViewportProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dirtyRef = useRef(true);
+  const mapRef = useRef(map);
+  mapRef.current = map;
   const [tilesetImage, setTilesetImage] = useState<HTMLImageElement | null>(null);
+  const [characterImages, setCharacterImages] = useState<CharacterImages>({
+    warriorBlue: null,
+    archerGreen: null,
+  });
   const [panX, setPanX] = useState(0);
   const [panY, setPanY] = useState(0);
-  const [zoom, setZoom] = useState(2);
+  const [zoom, setZoom] = useState(2); // Integer zoom only for crisp pixel art
   const isPanning = useRef(false);
   const panStart = useRef({ x: 0, y: 0 });
 
@@ -72,16 +88,43 @@ export function MapViewport({
     };
   }, [tileset.imagePath]);
 
+  useEffect(() => {
+    const load = (path: string) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.src = path;
+      return img;
+    };
+    const w = load('/characters/Warrior-Blue.png');
+    const a = load('/characters/Archer-Green.png');
+    const onLoad = () => {
+      setCharacterImages({
+        warriorBlue: w.complete && w.naturalWidth > 0 ? w : null,
+        archerGreen: a.complete && a.naturalWidth > 0 ? a : null,
+      });
+      dirtyRef.current = true;
+    };
+    w.onload = onLoad;
+    a.onload = onLoad;
+    if (w.complete && a.complete) onLoad();
+  }, []);
+
   const interaction = useMapInteraction(
     {
       activeTool,
       selectedTileId,
       selectedEntityDefId,
+      selectedEntityDefIdRef: selectedEntityDefIdRef ?? null,
+      getSelectedEntityDefId: getSelectedEntityDefId ?? undefined,
       mapId: map.id,
       layerId: activeLayerId,
       mapWidth: map.width,
       mapHeight: map.height,
       tileSize,
+      entities: map.entities ?? [],
+      placementOverride: placementOverride ?? null,
+      placementOverrideRef: placementOverrideRef ?? null,
+      getPlacementOverride: getPlacementOverride ?? undefined,
       onBeginTransaction,
       onAddCells,
       onAddOps,
@@ -109,34 +152,47 @@ export function MapViewport({
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
 
-        // Set canvas size to fill container
+        // Set canvas size to fill container; use devicePixelRatio for crisp display on high-DPI
         const parent = canvas.parentElement;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
         if (parent) {
-          canvas.width = parent.clientWidth;
-          canvas.height = parent.clientHeight;
+          const w = parent.clientWidth;
+          const h = parent.clientHeight;
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
         }
 
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.save();
+        ctx.scale(dpr, dpr);
         ctx.translate(panX, panY);
         ctx.scale(zoom, zoom);
 
         // Render tile layers
-        renderTileLayers(ctx, map, tileset, tilesetImage, activeLayerId);
+        const currentMap = mapRef.current;
+        renderTileLayers(ctx, currentMap, tileset, tilesetImage, activeLayerId);
 
         // Render grid
-        renderGrid(ctx, map, tileSize);
+        renderGrid(ctx, currentMap, tileSize);
 
         // Render collision overlay (when collision tool active or always as subtle overlay)
         if (activeTool === 'collision') {
-          renderCollisionOverlay(ctx, map, tileSize);
+          renderCollisionOverlay(ctx, currentMap, tileSize);
         }
 
         // Render entities
-        renderEntities(ctx, map, entityDefs, tileset, tilesetImage, tileSize);
+        renderEntities(
+          ctx,
+          currentMap,
+          entityDefs,
+          tileset,
+          tilesetImage,
+          tileSize,
+          characterImages,
+        );
 
         // Render triggers
-        renderTriggers(ctx, map, tileSize);
+        renderTriggers(ctx, currentMap, tileSize);
 
         ctx.restore();
       }
@@ -146,7 +202,19 @@ export function MapViewport({
 
     animId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(animId);
-  }, [map, tileset, tilesetImage, activeTool, activeLayerId, tileSize, panX, panY, zoom, entityDefs]);
+  }, [
+    map,
+    tileset,
+    tilesetImage,
+    characterImages,
+    activeTool,
+    activeLayerId,
+    tileSize,
+    panX,
+    panY,
+    zoom,
+    entityDefs,
+  ]);
 
   // Pan handling with middle mouse button
   const handleMouseDown = useCallback(
@@ -187,12 +255,14 @@ export function MapViewport({
     [interaction],
   );
 
-  // Zoom with scroll wheel
+  // Zoom with scroll wheel — discrete steps only for crisp pixel art (no 1.5x etc.)
   const handleWheel = useCallback((e: React.WheelEvent<HTMLCanvasElement>) => {
     e.preventDefault();
     setZoom((prev) => {
-      const delta = e.deltaY > 0 ? -0.1 : 0.1;
-      return Math.max(0.25, Math.min(4, prev + delta));
+      const i = ZOOM_LEVELS.findIndex((z) => z >= prev) ?? ZOOM_LEVELS.length - 1;
+      const delta = e.deltaY > 0 ? -1 : 1;
+      const next = ZOOM_LEVELS[Math.max(0, Math.min(ZOOM_LEVELS.length - 1, i + delta))];
+      return next ?? prev;
     });
     dirtyRef.current = true;
   }, []);
@@ -214,6 +284,7 @@ export function MapViewport({
           width: '100%',
           height: '100%',
           cursor: activeTool === 'entity' ? 'crosshair' : 'default',
+          imageRendering: 'pixelated',
         }}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
@@ -232,7 +303,7 @@ export function MapViewport({
           pointerEvents: 'none',
         }}
       >
-        {Math.round(zoom * 100)}% | {map.width}×{map.height}
+        {zoom * 100}% | {map.width}×{map.height}
       </div>
     </div>
   );

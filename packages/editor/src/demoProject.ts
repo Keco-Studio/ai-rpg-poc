@@ -67,11 +67,9 @@ export function createDemoProject(): Project {
         },
         collisionLayer,
         entities: [
-          {
-            instanceId: 'guard-1',
-            entityDefId: 'guard-entity',
-            position: { x: 5, y: 5 },
-          },
+          { instanceId: 'guard-1', entityDefId: 'guard-entity', position: { x: 5, y: 5 } },
+          { instanceId: 'guard-2', entityDefId: 'guard-entity', position: { x: 4, y: 8 } },
+          { instanceId: 'archer-1', entityDefId: 'archer-entity', position: { x: 10, y: 6 } },
         ],
         triggers: [
           {
@@ -100,6 +98,23 @@ export function createDemoProject(): Project {
           tilesetId: 'demo-tileset',
           tileIndex: 32,
         },
+        visualId: 'warriorBlue',
+        battleProfile: { maxHp: 72, atk: 8, def: 3 },
+        interaction: {
+          type: 'dialogue',
+          data: { dialogueId: 'guard-greeting' },
+        },
+      },
+      'archer-entity': {
+        id: 'archer-entity',
+        type: 'npc',
+        name: 'Archer',
+        sprite: {
+          tilesetId: 'demo-tileset',
+          tileIndex: 32,
+        },
+        visualId: 'archerGreen',
+        battleProfile: { maxHp: 68, atk: 7, def: 2 },
         interaction: {
           type: 'dialogue',
           data: { dialogueId: 'guard-greeting' },

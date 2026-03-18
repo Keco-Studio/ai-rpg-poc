@@ -199,16 +199,36 @@ export function buildRectFillOp(
 // Entity Operations
 // ---------------------------------------------------------------------------
 
+/** Placement override from editor — visualId 'tileset' means use tileset tile */
+export interface PlacementOverrideInput {
+  visualId?: 'tileset' | 'warriorBlue' | 'archerGreen';
+  battleProfile?: { maxHp: number; atk: number; def: number };
+}
+
 /**
  * Build a PatchOp for placing an entity.
+ * @param overrides - Optional per-instance overrides (only affects this placement)
+ *   - visualId 'tileset' → overrides.visualId: null (use tileset)
+ *   - visualId 'warriorBlue'|'archerGreen' → overrides.visualId: that value
  */
 export function buildPlaceEntityOp(
   mapId: string,
   entityDefId: string,
   x: number,
   y: number,
+  overrides?: PlacementOverrideInput,
 ): PatchOp {
   const instanceId = `instance-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  let patchOverrides: { visualId?: 'warriorBlue' | 'archerGreen' | null; battleProfile?: { maxHp: number; atk: number; def: number } } | undefined;
+  if (overrides && (overrides.visualId !== undefined || overrides.battleProfile !== undefined)) {
+    patchOverrides = {};
+    if (overrides.visualId !== undefined) {
+      patchOverrides.visualId = overrides.visualId === 'tileset' ? null : overrides.visualId;
+    }
+    if (overrides.battleProfile !== undefined) {
+      patchOverrides.battleProfile = overrides.battleProfile;
+    }
+  }
   return {
     op: 'placeEntity',
     mapId,
@@ -217,6 +237,7 @@ export function buildPlaceEntityOp(
       entityId: entityDefId,
       x,
       y,
+      ...(patchOverrides && Object.keys(patchOverrides).length > 0 ? { overrides: patchOverrides } : {}),
     },
   };
 }
