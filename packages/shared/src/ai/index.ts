@@ -69,3 +69,23 @@ export { checkGuardrails } from './guardrails.js';
 
 // Conflict Detection
 export { detectConflicts, buildConflictHunks } from './conflict.js';
+
+// Office sim types
+export type {
+  OfficeTaskStatus,
+  OfficeAgentState,
+  OfficeDepartmentId,
+  OfficeDepartment,
+  OfficeAgent,
+  OfficeTask,
+  OfficeSnapshot,
+  OfficeEventType,
+  OfficeEventBase,
+  OfficeTaskCreatedEvent,
+  OfficeTaskStatusChangedEvent,
+  OfficeTaskAssignedEvent,
+  OfficeSnapshotLoadedEvent,
+  OfficeAgentStateChangedEvent,
+  OfficeEvent,
+} from './office.js';
+export { mapTaskStatusToAgentState } from './office.js';

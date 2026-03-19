@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Office Sim Preview</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { width: 100%; height: 100%; overflow: hidden; background: #0f1020; }
+      #app { width: 100%; height: 100%; position: relative; }
+      #office-canvas { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+      #hint {
+        position: absolute;
+        right: 8px;
+        top: 8px;
+        font: 12px/1.2 sans-serif;
+        color: #bac2de;
+        background: rgba(17, 17, 27, 0.8);
+        border: 1px solid #313244;
+        border-radius: 4px;
+        padding: 6px 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="office-canvas"></canvas>
+      <div id="hint">Office Sim (CEO Preview)</div>
+    </div>
+
+    <script>
+      const TILE = 16;
+      const cols = 48;
+      const rows = 28;
+      const canvas = document.getElementById('office-canvas');
+      const ctx = canvas.getContext('2d');
+      const dpr = Math.max(1, Math.floor(window.devicePixelRatio || 1));
+      let width = 0;
+      let height = 0;
+
+      const state = {
+        snapshot: { tasks: [], agents: [], departments: [] },
+        agents: [],
+        panelCollapsed: false,
+        sprites: {},
+        floors: [],
+        furniture: [],
+        frameCycle: 0,
+      };
+
+      const FLOOR_NAMES = ['floor_0','floor_1','floor_2','floor_3','floor_4','floor_5','floor_6','floor_7','floor_8'];
+      const FLOOR_BASES = ['/assets', '/office-assets'];
+
+      const FURNITURE_LAYOUT = [
+        { path: '/assets/furniture/DESK/DESK_FRONT.png', x: 48, y: 96, w: 48, h: 32, anchorBottom: true },
+        { path: '/assets/furniture/DESK/DESK_FRONT.png', x: 128, y: 96, w: 48, h: 32, anchorBottom: true },
+        { path: '/assets/furniture/DESK/DESK_FRONT.png', x: 48, y: 192, w: 48, h: 32, anchorBottom: true },
+        { path: '/assets/furniture/DESK/DESK_FRONT.png', x: 128, y: 192, w: 48, h: 32, anchorBottom: true },
+        { path: '/assets/furniture/BOOKSHELF/BOOKSHELF.png', x: 32, y: 32, w: 32, h: 16 },
+        { path: '/assets/furniture/BOOKSHELF/BOOKSHELF.png', x: 80, y: 32, w: 32, h: 16 },
+        { path: '/assets/furniture/PLANT/PLANT.png', x: 16, y: 320, w: 16, h: 16 },
+        { path: '/assets/furniture/LARGE_PLANT/LARGE_PLANT.png', x: 320, y: 64, w: 32, h: 32 },
+        { path: '/assets/furniture/CLOCK/CLOCK.png', x: 416, y: 32, w: 32, h: 32 },
+        { path: '/assets/furniture/BIN/BIN.png', x: 608, y: 64, w: 16, h: 16 },
+        { path: '/assets/furniture/SOFA/SOFA_FRONT.png', x: 448, y: 312, w: 48, h: 24, anchorBottom: true },
+        { path: '/assets/furniture/COFFEE_TABLE/COFFEE_TABLE.png', x: 512, y: 320, w: 32, h: 16 },
+        { path: '/assets/furniture/LARGE_PAINTING/LARGE_PAINTING.png', x: 640, y: 256, w: 32, h: 32 },
+      ];
+
+      const AVATAR_PATHS = {
+        worker: '/characters/Human-Worker-Cyan.png',
+        warrior: '/characters/Warrior-Blue.png',
+        archer: '/characters/Archer-Green.png',
+      };
+      const FRAME_W = 32;
+      const FRAME_H = 32;
+      const COLS = 24;
+
+      function loadImage(src) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error('Failed: ' + src));
+          img.src = src;
+        });
+      }
+
+      (async function loadSprites() {
+        for (const [id, src] of Object.entries(AVATAR_PATHS)) {
+          try {
+            state.sprites[id] = await loadImage(src);
+          } catch (e) {
+            console.warn('[Office Sim] Sprite load failed for', id, e);
+          }
+        }
+      })();
+
+      (async function loadFloors() {
+        for (const name of FLOOR_NAMES) {
+          let img = null;
+          for (const base of FLOOR_BASES) {
+            try {
+              img = await loadImage(base + '/floors/' + name + '.png');
+              break;
+            } catch (e) {}
+          }
+          state.floors.push(img);
+        }
+      })();
+
+      (async function loadFurniture() {
+        for (const item of FURNITURE_LAYOUT) {
+          try {
+            const img = await loadImage(item.path);
+            state.furniture.push({ image: img, item });
+          } catch (e) {}
+        }
+      })();
+
+      const rooms = {
+        development: { x: 0, y: 0, w: 24, h: 28, color: '#89b4fa', floorIndex: 2 },
+        qa: { x: 24, y: 0, w: 24, h: 14, color: '#f9e2af', floorIndex: 3 },
+        planning: { x: 24, y: 14, w: 24, h: 14, color: '#6c7086', floorIndex: 4 },
+      };
+
+      function resize() {
+        const parent = canvas.parentElement;
+        width = parent.clientWidth;
+        height = parent.clientHeight;
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function pickTarget(agent) {
+        const room = rooms[agent.departmentId] || rooms.development;
+        if (agent.state === 'idle') {
+          return {
+            x: (room.x + room.w * 0.5) * TILE,
+            y: (room.y + room.h - 2) * TILE,
+          };
+        }
+        if (agent.state === 'typing') {
+          return {
+            x: (room.x + 3 + (agent.seed % 6)) * TILE,
+            y: (room.y + 3 + (agent.seed % 3)) * TILE,
+          };
+        }
+        if (agent.state === 'reviewing') {
+          return {
+            x: (room.x + room.w - 4) * TILE,
+            y: (room.y + 2) * TILE,
+          };
+        }
+        if (agent.state === 'waiting') {
+          return {
+            x: (room.x + 2) * TILE,
+            y: (room.y + room.h - 2) * TILE,
+          };
+        }
+        return {
+          x: (room.x + room.w * 0.5) * TILE,
+          y: (room.y + room.h * 0.5) * TILE,
+        };
+      }
+
+      function velocityToDirection(dx, dy) {
+        if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return 0;
+        const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+        const idx = Math.round((90 - angle) / 45) % 8;
+        return idx < 0 ? idx + 8 : idx;
+      }
+
+      function syncAgentsFromSnapshot(snapshot) {
+        const byId = new Map(state.agents.map((agent) => [agent.id, agent]));
+        const next = [];
+        for (const src of snapshot.agents) {
+          const found = byId.get(src.id);
+          if (found) {
+            found.state = src.state;
+            found.departmentId = src.departmentId;
+            found.avatarId = src.avatarId || found.avatarId || 'worker';
+            next.push(found);
+            continue;
+          }
+          const seed = Math.floor(Math.random() * 1000);
+          const room = rooms[src.departmentId] || rooms.development;
+          next.push({
+            id: src.id,
+            name: src.name,
+            departmentId: src.departmentId,
+            state: src.state,
+            avatarId: src.avatarId || 'worker',
+            x: (room.x + 2 + (seed % 6)) * TILE,
+            y: (room.y + 2 + (seed % 4)) * TILE,
+            seed,
+            lastDir: 0,
+          });
+        }
+        state.agents = next;
+      }
+
+      function drawFloors(worldW, worldH) {
+        const base = state.floors[0];
+        if (base) {
+          ctx.imageSmoothingEnabled = false;
+          for (let c = 0; c < cols; c++) {
+            for (let r = 0; r < rows; r++) {
+              ctx.drawImage(base, c * TILE, r * TILE, TILE, TILE);
+            }
+          }
+        } else {
+          ctx.fillStyle = '#1e1e2e';
+          ctx.fillRect(0, 0, worldW, worldH);
+        }
+        for (const room of Object.values(rooms)) {
+          const img = state.floors[room.floorIndex] || state.floors[0];
+          if (img) {
+            for (let c = room.x; c < room.x + room.w; c++) {
+              for (let r = room.y; r < room.y + room.h; r++) {
+                ctx.drawImage(img, c * TILE, r * TILE, TILE, TILE);
+              }
+            }
+          }
+        }
+      }
+
+      function drawFurniture() {
+        ctx.imageSmoothingEnabled = false;
+        for (const { image, item } of state.furniture) {
+          const drawY = item.anchorBottom ? item.y - item.h : item.y;
+          ctx.drawImage(image, item.x, drawY, item.w, item.h);
+        }
+      }
+
+      function drawRoom(room, title) {
+        const x = room.x * TILE;
+        const y = room.y * TILE;
+        const w = room.w * TILE;
+        const h = room.h * TILE;
+        ctx.strokeStyle = room.color;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, w, h);
+        ctx.fillStyle = '#cdd6f4';
+        ctx.font = '12px sans-serif';
+        ctx.fillText(title, x + 8, y + 16);
+      }
+
+      function drawAgent(agent) {
+        const img = state.sprites[agent.avatarId || 'worker'];
+        if (img) {
+          const row = agent.lastDir;
+          const col = Math.floor(state.frameCycle / 8) % 4;
+          const frameIdx = row * COLS + col;
+          const sx = (frameIdx % COLS) * FRAME_W;
+          const sy = Math.floor(frameIdx / COLS) * FRAME_H;
+          const drawW = 80;
+          const drawH = 80;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(img, sx, sy, FRAME_W, FRAME_H, agent.x - drawW / 2, agent.y - drawH, drawW, drawH);
+        } else {
+          const auraByState = {
+            idle: '#a6e3a1',
+            walking: '#89b4fa',
+            typing: '#f38ba8',
+            waiting: '#fab387',
+            reviewing: '#f9e2af',
+          };
+          const paletteByAvatar = {
+            worker: { skin: '#f5cba7', hair: '#8d6e63', cloth: '#81c784' },
+            warrior: { skin: '#f5cba7', hair: '#5d4037', cloth: '#64b5f6' },
+            archer: { skin: '#f5cba7', hair: '#6d4c41', cloth: '#aed581' },
+          };
+          const palette = paletteByAvatar[agent.avatarId || 'worker'];
+          ctx.fillStyle = auraByState[agent.state] || '#cdd6f4';
+          ctx.globalAlpha = 0.2;
+          ctx.fillRect(agent.x - 9, agent.y - 13, 18, 16);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = palette.hair;
+          ctx.fillRect(agent.x - 5, agent.y - 12, 10, 4);
+          ctx.fillStyle = palette.skin;
+          ctx.fillRect(agent.x - 5, agent.y - 8, 10, 6);
+          ctx.fillStyle = palette.cloth;
+          ctx.fillRect(agent.x - 5, agent.y - 2, 10, 8);
+        }
+        ctx.fillStyle = '#cdd6f4';
+        ctx.font = '10px sans-serif';
+        ctx.fillText(agent.name, agent.x - 12, agent.y + 14);
+      }
+
+      const statusShort = { planned: 'plan', in_progress: 'doing', review: 'review', done: 'done', blocked: 'block' };
+
+      function drawTasksPanel(snapshot) {
+        const panelW = 180;
+        const panelH = Math.min(220, Math.max(120, height * 0.35));
+        const panelX = width - panelW - 10;
+        const panelY = height - panelH - 10;
+        const headerH = 28;
+        ctx.fillStyle = 'rgba(17, 17, 27, 0.92)';
+        ctx.fillRect(panelX, panelY, panelW, state.panelCollapsed ? headerH : panelH);
+        ctx.strokeStyle = '#313244';
+        ctx.strokeRect(panelX, panelY, panelW, state.panelCollapsed ? headerH : panelH);
+        ctx.fillStyle = '#cdd6f4';
+        ctx.font = '12px sans-serif';
+        ctx.fillText(`Tasks ${state.panelCollapsed ? '(expand)' : '(collapse)'}`, panelX + 10, panelY + 18);
+        if (state.panelCollapsed) return;
+        snapshot.tasks.slice(0, 9).forEach((task, index) => {
+          const y = panelY + 44 + index * 20;
+          ctx.fillStyle = '#bac2de';
+          ctx.fillText(task.title.slice(0, 12), panelX + 10, y);
+          ctx.fillStyle = '#89b4fa';
+          const status = statusShort[task.status] || task.status.slice(0, 6);
+          ctx.fillText(status, panelX + panelW - 50, y);
+        });
+      }
+
+      canvas.addEventListener('click', (event) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        const panelW = 180;
+        const panelH = Math.min(220, Math.max(120, height * 0.35));
+        const panelX = width - panelW - 10;
+        const panelY = height - panelH - 10;
+        const headerH = 28;
+        if (x >= panelX && x <= panelX + panelW && y >= panelY && y <= panelY + headerH) {
+          state.panelCollapsed = !state.panelCollapsed;
+        }
+      });
+
+      function tick() {
+        state.frameCycle += 1;
+        const worldW = cols * TILE;
+        const worldH = rows * TILE;
+        const offsetX = Math.max(0, Math.floor((width - worldW) / 2));
+        const offsetY = Math.max(0, Math.floor((height - worldH) / 2));
+
+        ctx.fillStyle = '#2a2a3a';
+        ctx.fillRect(0, 0, width, height);
+        ctx.save();
+        ctx.translate(offsetX, offsetY);
+        drawFloors(worldW, worldH);
+        drawFurniture();
+
+        drawRoom(rooms.development, 'Development');
+        drawRoom(rooms.qa, 'QA');
+        drawRoom(rooms.planning, 'Planning');
+
+        state.agents.forEach((agent) => {
+          const target = pickTarget(agent);
+          const speed = agent.state === 'walking' ? 1.4 : 1.0;
+          const dx = target.x - agent.x;
+          const dy = target.y - agent.y;
+          const dir = velocityToDirection(dx, dy);
+          agent.lastDir = (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) ? dir : (agent.lastDir || 0);
+          agent.x += Math.sign(dx) * Math.min(Math.abs(dx), speed);
+          agent.y += Math.sign(dy) * Math.min(Math.abs(dy), speed);
+          drawAgent(agent);
+        });
+
+        ctx.restore();
+        drawTasksPanel(state.snapshot);
+        requestAnimationFrame(tick);
+      }
+
+      window.addEventListener('message', (event) => {
+        const data = event.data || {};
+        if (data.type === 'office/load_state' && data.snapshot) {
+          state.snapshot = data.snapshot;
+          syncAgentsFromSnapshot(data.snapshot);
+          return;
+        }
+        if (data.type === 'office/event') {
+          // Event stream hook kept for future fine-grained updates.
+          // Current MVP redraws from snapshots, so no-op is intentional.
+        }
+      });
+
+      window.addEventListener('resize', resize);
+      resize();
+      requestAnimationFrame(tick);
+      window.parent.postMessage({ type: 'office_preview_ready' }, '*');
+    </script>
+  </body>
+</html>
+

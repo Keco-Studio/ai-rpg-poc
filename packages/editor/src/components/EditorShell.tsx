@@ -6,7 +6,7 @@
  * Wraps children in EditorProvider context. Loads demo project on mount.
  */
 
-import React, { useCallback, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorShellProps } from './types.js';
 import { EditorProvider, useEditorStore } from '../hooks/useEditorStore.js';
 import { ToolBar } from './ToolBar.js';
@@ -16,7 +16,9 @@ import { ProjectBrowser } from './ProjectBrowser.js';
 import { HistoryPanel } from './HistoryPanel.js';
 import { AiPanel } from './ai/AiPanel.js';
 import { ConflictModal } from './ConflictModal.js';
+import { OfficeSimPanel } from './office/OfficeSimPanel.js';
 import { useTransaction } from '../hooks/useTransaction.js';
+import { OfficeSimStore } from '../state/officeSimStore.js';
 import type { ToolType, CellChange } from '../state/types.js';
 import type {
   PatchOp,
@@ -24,6 +26,9 @@ import type {
   ProposedPatchResult,
   ConflictDetectionResult,
   ConflictResolution,
+  OfficeSnapshot,
+  OfficeTaskStatus,
+  OfficeEvent,
 } from '@ai-rpg-maker/shared';
 import { applyPatch, buildConflictHunks } from '@ai-rpg-maker/shared';
 import type { HistoryPanelEntry } from './types.js';
@@ -40,6 +45,15 @@ function EditorShellInner({ aiProvider }: { aiProvider: AIProvider }) {
   } = useTransaction(state, dispatch);
 
   const [conflictData, setConflictData] = React.useState<ConflictDetectionResult | null>(null);
+  const [activeView, setActiveView] = useState<'editor' | 'office'>('editor');
+  const officeStoreRef = useRef<OfficeSimStore | null>(null);
+  if (!officeStoreRef.current) {
+    officeStoreRef.current = new OfficeSimStore();
+  }
+  const [officeSnapshot, setOfficeSnapshot] = useState<OfficeSnapshot>(
+    officeStoreRef.current.getSnapshot(),
+  );
+  const [lastOfficeEvent, setLastOfficeEvent] = useState<OfficeEvent | null>(null);
 
   // Ref for placementOverride so click handler gets latest value (avoids stale closure before re-render).
   const placementOverrideRef = useRef<{ visualId?: 'tileset' | 'warriorBlue' | 'archerGreen'; battleProfile?: { maxHp: number; atk: number; def: number } } | null>(null);
@@ -260,6 +274,43 @@ function EditorShellInner({ aiProvider }: { aiProvider: AIProvider }) {
     }));
   }, [state.historyMeta, state.undoneCount]);
 
+  useEffect(() => {
+    if (!officeStoreRef.current) return;
+    const unsubscribe = officeStoreRef.current.subscribe((event, snapshot) => {
+      setLastOfficeEvent(event);
+      setOfficeSnapshot(snapshot);
+    });
+    officeStoreRef.current.load();
+    setOfficeSnapshot(officeStoreRef.current.getSnapshot());
+    return unsubscribe;
+  }, []);
+
+  const handleCreateOfficeTask = useCallback(
+    (input: {
+      title: string;
+      description?: string;
+      assigneeId: string;
+      departmentId: 'planning' | 'development' | 'qa';
+    }) => {
+      officeStoreRef.current?.createTask(input);
+    },
+    [],
+  );
+
+  const handleUpdateOfficeTaskStatus = useCallback(
+    (taskId: string, nextStatus: OfficeTaskStatus) => {
+      officeStoreRef.current?.updateTaskStatus(taskId, nextStatus);
+    },
+    [],
+  );
+
+  const handleAssignOfficeTask = useCallback(
+    (taskId: string, assigneeId: string) => {
+      officeStoreRef.current?.assignTask(taskId, assigneeId);
+    },
+    [],
+  );
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%' }} data-testid="editor-shell">
       {/* Toolbar */}
@@ -273,9 +324,54 @@ function EditorShellInner({ aiProvider }: { aiProvider: AIProvider }) {
         onDownloadProject={handleDownloadProject}
         onLoadProject={handleLoadProject}
       />
+      <div
+        style={{
+          display: 'flex',
+          gap: 8,
+          padding: '8px 12px',
+          background: '#181825',
+          borderBottom: '1px solid #313244',
+        }}
+      >
+        <button
+          onClick={() => setActiveView('editor')}
+          style={{
+            border: '1px solid #313244',
+            background: activeView === 'editor' ? '#89b4fa' : '#1e1e2e',
+            color: activeView === 'editor' ? '#11111b' : '#cdd6f4',
+            borderRadius: 4,
+            padding: '4px 8px',
+            cursor: 'pointer',
+          }}
+        >
+          Editor
+        </button>
+        <button
+          onClick={() => setActiveView('office')}
+          style={{
+            border: '1px solid #313244',
+            background: activeView === 'office' ? '#a6e3a1' : '#1e1e2e',
+            color: activeView === 'office' ? '#11111b' : '#cdd6f4',
+            borderRadius: 4,
+            padding: '4px 8px',
+            cursor: 'pointer',
+          }}
+        >
+          Office
+        </button>
+      </div>
 
       {/* Main content */}
-      <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+      {activeView === 'office' ? (
+        <OfficeSimPanel
+          snapshot={officeSnapshot}
+          lastEvent={lastOfficeEvent}
+          onCreateTask={handleCreateOfficeTask}
+          onUpdateTaskStatus={handleUpdateOfficeTaskStatus}
+          onAssignTask={handleAssignOfficeTask}
+        />
+      ) : (
+        <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
         {/* Left sidebar - Project Browser */}
         <ProjectBrowser
           project={state.project}
@@ -364,6 +460,7 @@ function EditorShellInner({ aiProvider }: { aiProvider: AIProvider }) {
           />
         </div>
       </div>
+      )}
 
       {/* Conflict Modal */}
       {conflictData && (

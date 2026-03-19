@@ -3,7 +3,7 @@ import { resolve, join } from 'path';
 import { copyFileSync, mkdirSync, existsSync } from 'fs';
 
 const repoRoot = resolve(__dirname, '../..');
-const BATTLE_PNGS = ['Warrior-Blue.png', 'Archer-Green.png'];
+const BATTLE_PNGS = ['Warrior-Blue.png', 'Archer-Green.png', 'Human-Worker-Cyan.png'];
 
 export default defineConfig({
   root: '.',
@@ -61,6 +61,8 @@ export default defineConfig({
 
         serveDirectory('/examples', join(repoRoot, 'examples'));
         serveDirectory('/characters', join(repoRoot, 'characters'));
+        serveDirectory('/office-assets', join(repoRoot, 'office-assets'));
+        serveDirectory('/assets', join(repoRoot, 'public', 'assets'));
         // Serve project JSON files from the repo root (e.g. /projects/project-123.json)
         serveDirectory('/projects', join(repoRoot, 'projects'));
       },

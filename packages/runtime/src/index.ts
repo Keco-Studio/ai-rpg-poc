@@ -10,6 +10,7 @@ import { loadProject, loadProjectFromData, loadTilesetImage, sliceTileset } from
 import { compileMapScene } from './compiler/compileMapScene.js';
 import { loadBattleCharacterSheets } from './battle/characterSheets.js';
 import { DebugOverlay } from './ui/debugOverlay.js';
+import { startOfficeMode } from './office/index.js';
 
 /** Default project path (relative to Vite public/dev server root) */
 const DEFAULT_PROJECT_URL = '/examples/demo-project/project.json';
@@ -39,6 +40,13 @@ async function main(): Promise<void> {
   console.log('[RPG Runtime] Starting...');
 
   try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('mode') === 'office') {
+      await startOfficeMode();
+      console.log('[RPG Runtime] Office mode running.');
+      return;
+    }
+
     // Step 1: Load and validate project (from import or URL)
     let project: Awaited<ReturnType<typeof loadProject>>;
     let assetsBase: string;
