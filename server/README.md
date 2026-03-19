@@ -58,6 +58,12 @@ npm run build && npm run start   # 生产：编译后运行 dist
    ```
 3. 编辑器已配置为默认请求 `http://localhost:8787` 的 `/api/ai-propose`，无需再改代码。在 AI 助手中输入自然语言，点击「Propose Changes」即可走 DeepSeek 生成 Patch。
 
+### Office AI 决策
+
+CEO Office 的「AI 决策」会请求 `/api/office/decide`，根据当前任务/代理快照和用户意图，让 DeepSeek 生成任务动作（创建任务、分配、更新状态），替代写死的任务驱动。
+
+若 server 使用非默认端口（如 `PORT=8788`），需在 `packages/editor/.env` 中设置 `VITE_AI_SERVER_URL=http://localhost:8788`，并重启 editor。
+
 ## 环境变量说明
 
 | 变量 | 必填 | 说明 |

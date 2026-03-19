@@ -9,7 +9,8 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import { createDeepSeekProvider } from './deepseekProvider.js';
-import type { AIInput } from '@ai-rpg-maker/shared';
+import { decideOfficeActions } from './officeDecide.js';
+import type { AIInput, OfficeAIDecideInput } from '@ai-rpg-maker/shared';
 
 const app = express();
 app.use(cors({ origin: true }));
@@ -58,6 +59,16 @@ app.post('/api/qwen-propose', async (req, res) => {
     return;
   }
   const result = await aiProvider.proposePatch(input);
+  res.json(result);
+});
+
+app.post('/api/office/decide', async (req, res) => {
+  const input = req.body as OfficeAIDecideInput;
+  if (!input?.snapshot || !Array.isArray(input.snapshot.tasks) || !Array.isArray(input.snapshot.agents)) {
+    res.status(400).json({ success: false, error: '请求体需包含 snapshot { tasks, agents, departments }' });
+    return;
+  }
+  const result = await decideOfficeActions(input, apiKey, process.env.DEEPSEEK_MODEL ?? 'deepseek-chat');
   res.json(result);
 });
 

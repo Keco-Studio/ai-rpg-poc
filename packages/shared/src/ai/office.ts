@@ -105,6 +105,23 @@ export type OfficeEvent =
 /**
  * Deterministic status -> behavior mapping for the visual simulation.
  */
+/** AI 返回的动作类型，用于替代写死的任务驱动 */
+export type OfficeAIAction =
+  | { type: 'create_task'; payload: { title: string; description?: string; assigneeId: string; departmentId: OfficeDepartmentId } }
+  | { type: 'assign_task'; payload: { taskId: string; assigneeId: string } }
+  | { type: 'update_status'; payload: { taskId: string; status: OfficeTaskStatus } };
+
+export interface OfficeAIDecideInput {
+  snapshot: OfficeSnapshot;
+  userPrompt?: string;
+}
+
+export interface OfficeAIDecideOutput {
+  success: boolean;
+  actions?: OfficeAIAction[];
+  error?: string;
+}
+
 export function mapTaskStatusToAgentState(
   status: OfficeTaskStatus,
 ): OfficeAgentState {

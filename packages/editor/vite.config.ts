@@ -1,10 +1,11 @@
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const envDir = path.resolve(__dirname);
 const repoRoot = path.resolve(__dirname, '../..');
 const demoProjectRoot = path.join(repoRoot, 'examples/demo-project');
 const charactersRoot = path.join(repoRoot, 'characters');
@@ -176,17 +177,28 @@ function charactersStaticPlugin() {
   };
 }
 
-export default defineConfig({
-  plugins: [react(), demoProjectStaticPlugin(), publicAssetsStaticPlugin(), officeAssetsStaticPlugin(), charactersStaticPlugin()],
-  css: {
-    modules: {
-      localsConvention: 'camelCase',
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, envDir, '');
+  const aiServerUrl = env.VITE_AI_SERVER_URL || 'http://localhost:8787';
+
+  return {
+    plugins: [react(), demoProjectStaticPlugin(), publicAssetsStaticPlugin(), officeAssetsStaticPlugin(), charactersStaticPlugin()],
+    css: {
+      modules: {
+        localsConvention: 'camelCase',
+      },
     },
-  },
-  server: {
-    port: 5173,
-  },
-  build: {
-    target: 'es2022',
-  },
+    server: {
+      port: 5173,
+      proxy: {
+        '/api': {
+          target: aiServerUrl,
+          changeOrigin: true,
+        },
+      },
+    },
+    build: {
+      target: 'es2022',
+    },
+  };
 });

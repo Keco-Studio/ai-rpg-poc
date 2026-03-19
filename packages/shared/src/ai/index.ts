@@ -87,5 +87,8 @@ export type {
   OfficeSnapshotLoadedEvent,
   OfficeAgentStateChangedEvent,
   OfficeEvent,
+  OfficeAIAction,
+  OfficeAIDecideInput,
+  OfficeAIDecideOutput,
 } from './office.js';
 export { mapTaskStatusToAgentState } from './office.js';

@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  OfficeAIAction,
   OfficeDepartmentId,
   OfficeEvent,
   OfficeSnapshot,
   OfficeTask,
   OfficeTaskStatus,
 } from '@ai-rpg-maker/shared';
+
+/** 通过 Vite 代理到 server (localhost:8787)，避免跨域 */
+const AI_API = '/api';
 
 interface OfficeSimPanelProps {
   snapshot: OfficeSnapshot;
@@ -40,6 +44,9 @@ export function OfficeSimPanel({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [departmentId, setDepartmentId] = useState<OfficeDepartmentId>('development');
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   const departmentAgents = useMemo(
     () => snapshot.agents.filter((agent) => agent.departmentId === departmentId),
@@ -93,6 +100,47 @@ export function OfficeSimPanel({
     });
     setTitle('');
     setDescription('');
+  }
+
+  async function handleAIDecide() {
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      const res = await fetch(`${AI_API}/office/decide`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          snapshot,
+          userPrompt: aiPrompt.trim() || undefined,
+        }),
+      });
+      const data = (await res.json()) as { success: boolean; actions?: OfficeAIAction[]; error?: string };
+      if (!data.success) {
+        setAiError(data.error ?? '请求失败');
+        return;
+      }
+      const actions = data.actions ?? [];
+      for (const action of actions) {
+        if (action.type === 'create_task') {
+          onCreateTask({
+            title: action.payload.title,
+            description: action.payload.description,
+            assigneeId: action.payload.assigneeId,
+            departmentId: action.payload.departmentId,
+          });
+        } else if (action.type === 'assign_task') {
+          onAssignTask(action.payload.taskId, action.payload.assigneeId);
+        } else if (action.type === 'update_status') {
+          onUpdateTaskStatus(action.payload.taskId, action.payload.status);
+        }
+      }
+      if (actions.length > 0) setAiPrompt('');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setAiError(msg.includes('fetch') || msg.includes('Failed') ? '无法连接 AI 服务，请先启动 server: cd server && npm run dev' : msg);
+    } finally {
+      setAiLoading(false);
+    }
   }
 
   function renderTaskRow(task: OfficeTask) {
@@ -205,7 +253,34 @@ export function OfficeSimPanel({
           Create Task
         </button>
 
-        <h4 style={{ margin: '8px 0 0', color: '#cdd6f4', fontSize: 13 }}>Agents</h4>
+        <h4 style={{ margin: '12px 0 4px', color: '#cdd6f4', fontSize: 13 }}>AI 决策 (DeepSeek)</h4>
+        <textarea
+          value={aiPrompt}
+          onChange={(e) => setAiPrompt(e.target.value)}
+          placeholder="例如：今天要做登录功能"
+          rows={2}
+          style={{ width: '100%', padding: 6, resize: 'vertical', fontSize: 12 }}
+        />
+        <button
+          onClick={handleAIDecide}
+          disabled={aiLoading}
+          style={{
+            background: aiLoading ? '#45475a' : '#a6e3a1',
+            color: aiLoading ? '#6c7086' : '#11111b',
+            border: 'none',
+            borderRadius: 4,
+            padding: '8px 10px',
+            cursor: aiLoading ? 'not-allowed' : 'pointer',
+            fontWeight: 600,
+          }}
+        >
+          {aiLoading ? 'AI 思考中...' : 'AI 决策'}
+        </button>
+        {aiError && (
+          <div style={{ color: '#f38ba8', fontSize: 11 }}>{aiError}</div>
+        )}
+
+        <h4 style={{ margin: '12px 0 4px', color: '#cdd6f4', fontSize: 13 }}>Agents</h4>
         <ul style={{ margin: 0, paddingLeft: 18, color: '#bac2de', fontSize: 12 }}>
           {snapshot.agents.map((agent) => (
             <li key={agent.id}>
