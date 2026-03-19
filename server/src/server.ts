@@ -1,30 +1,29 @@
 /**
- * Qwen proxy HTTP service
+ * AI 代理 HTTP 服务
  *
- * Receives AIInput from the editor, calls the Qwen API,
- * and returns an AIRawResponse.
- * This keeps the API key on the server side and out of the frontend.
+ * 接收编辑器的 AIInput，调用 DeepSeek API，返回 AIRawResponse。
+ * API Key 仅保存在服务端，不暴露给前端。
  */
 
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
-import { createQwenProvider } from './qwenProvider.js';
+import { createDeepSeekProvider } from './deepseekProvider.js';
 import type { AIInput } from '@ai-rpg-maker/shared';
 
 const app = express();
 app.use(cors({ origin: true }));
 app.use(express.json({ limit: '2mb' }));
 
-const apiKey = process.env.QWEN_API_KEY ?? '';
-const qwenProvider = createQwenProvider({
+const apiKey = process.env.DEEPSEEK_API_KEY ?? '';
+const aiProvider = createDeepSeekProvider({
   apiKey,
-  model: process.env.QWEN_MODEL ?? 'qwen-plus',
+  model: process.env.DEEPSEEK_MODEL ?? 'deepseek-chat',
   temperature: 0.1,
   timeout: 60000,
 });
 
-app.post('/api/qwen-propose', async (req, res) => {
+app.post('/api/ai-propose', async (req, res) => {
   const input = req.body as AIInput;
   if (
     !input ||
@@ -39,19 +38,38 @@ app.post('/api/qwen-propose', async (req, res) => {
     return;
   }
 
-  const result = await qwenProvider.proposePatch(input);
+  const result = await aiProvider.proposePatch(input);
+  res.json(result);
+});
+
+// 兼容旧路径（原千问代理）
+app.post('/api/qwen-propose', async (req, res) => {
+  const input = req.body as AIInput;
+  if (
+    !input ||
+    typeof input.systemPrompt !== 'string' ||
+    typeof input.userPrompt !== 'string' ||
+    !input.projectSummary
+  ) {
+    res.status(400).json({
+      success: false,
+      error: '请求体需包含 systemPrompt、userPrompt、projectSummary',
+    });
+    return;
+  }
+  const result = await aiProvider.proposePatch(input);
   res.json(result);
 });
 
 app.get('/health', (_req, res) => {
-  res.json({ ok: true, provider: 'qwen' });
+  res.json({ ok: true, provider: 'deepseek' });
 });
 
 const port = Number(process.env.PORT) || 8787;
 app.listen(port, () => {
   const hasKey = Boolean(apiKey);
-  console.log(`千问代理已启动: http://localhost:${port}`);
+  console.log(`AI 代理已启动 (DeepSeek): http://localhost:${port}`);
   if (!hasKey) {
-    console.warn('未设置 QWEN_API_KEY，请在 server/.env 中配置后重启');
+    console.warn('未设置 DEEPSEEK_API_KEY，请在 server/.env 中配置后重启');
   }
 });

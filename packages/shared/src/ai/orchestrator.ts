@@ -35,6 +35,40 @@ import {
 } from './promptTemplates.js';
 import { parseAIResponse } from './parse.js';
 import { checkGuardrails } from './guardrails.js';
+import type { PatchOp } from '../patch/types.js';
+
+/**
+ * Deduplicate placeEntity instance IDs: replace any that conflict with existing
+ * project entities or prior ops in the patch. Prevents DUPLICATE_ID validation errors.
+ */
+function deduplicatePlaceEntityIds(project: Project, patch: PatchV1): PatchV1 {
+  const usedIds = new Set<string>();
+  for (const map of Object.values(project.maps)) {
+    for (const e of map.entities) usedIds.add(e.instanceId);
+  }
+
+  const newOps: PatchOp[] = [];
+  for (const op of patch.ops) {
+    if (op.op === 'placeEntity') {
+      const id = op.instance.id;
+      if (usedIds.has(id)) {
+        const newId = `instance-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        newOps.push({
+          ...op,
+          instance: { ...op.instance, id: newId },
+        });
+        usedIds.add(newId);
+      } else {
+        newOps.push(op);
+        usedIds.add(id);
+      }
+    } else {
+      newOps.push(op);
+    }
+  }
+
+  return { ...patch, ops: newOps };
+}
 
 /**
  * Propose a patch with automatic repair loop.
@@ -189,7 +223,8 @@ export async function proposePatchOnce(
     };
   }
 
-  const patch = parseResult.patch;
+  let patch = parseResult.patch;
+  patch = deduplicatePlaceEntityIds(project, patch);
 
   // Check guardrails
   const guardrailResult = checkGuardrails(patch, guardrails, userGoal);

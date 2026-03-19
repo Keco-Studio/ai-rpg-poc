@@ -58,7 +58,7 @@ export function buildSystemPrompt(constraints?: GuardrailConfig): string {
 - setCollisionCells: Set collision { op: "setCollisionCells", mapId, cells: [{ x, y, solid: 0|1 }] }
 - setCollisionRect: Set collision rect { op: "setCollisionRect", mapId, x, y, w, h, solid: 0|1 }
 - createEntityDef: Create entity template { op: "createEntityDef", entity: { id, kind: "npc"|"door"|"chest", sprite: { tilesetId, tileId }, name? } }
-- placeEntity: Place entity on map { op: "placeEntity", mapId, instance: { id, entityId, x, y } }
+- placeEntity: Place entity on map. instance.id MUST be unique. Each map has entityInstanceIds - NEVER reuse those IDs. Use format instance-{timestamp}-{random} (e.g. instance-1710000000000-abc12). For NPCs add overrides: { op: "placeEntity", mapId, instance: { id, entityId, x, y, overrides?: { visualId: "warriorBlue"|"archerGreen", battleProfile?: { maxHp, atk, def } } } }
 - moveEntity: Move entity { op: "moveEntity", mapId, instanceId, x, y }
 - deleteEntity: Remove entity { op: "deleteEntity", mapId, instanceId }
 - createTrigger: Add trigger { op: "createTrigger", mapId, trigger: { id, rect: { x, y, w, h }, onEnter?, onInteract? } }
@@ -75,7 +75,14 @@ export function buildSystemPrompt(constraints?: GuardrailConfig): string {
 - Avoid destructive operations (delete) unless explicitly requested
 - All coordinates must be within map bounds
 - All tile IDs must be within tileset range (0 to tileCount-1)
-- All entity/map/dialogue references must exist or be created earlier in the same patch`;
+- All entity/map/dialogue references must exist or be created earlier in the same patch
+- Instance IDs (placeEntity instance.id) must be unique across the whole project - use instance-{timestamp}-{random} to avoid DUPLICATE_ID
+
+**Map Design (Stardew Valley / farm style)**:
+- PREFER editing the existing map (e.g. demo-map) so the user sees the result immediately. config.startingMap controls which map loads at runtime - if you create a new map, the user must manually switch to it. Only create a new map when the user explicitly requests a different size (e.g. 24x24).
+- For demo-tileset: use tiles 1 (grass), 9 (path), 48 (barrel) - these render correctly. Avoid tiles 8 and 32 (character overlays). Use tiles 2-7, 10-16 for variety; tiles 17+ may have layout issues.
+- Use a single ground layer when possible. Avoid creating extra layers (paths, objects) unless necessary - multi-layer can cause rendering glitches.
+- For NPCs: entityDefs with visualId "warriorBlue" = Warrior Blue (战士), "archerGreen" = Archer Green (弓手). Use placeEntity with overrides.visualId`;
 }
 
 /**
@@ -95,6 +102,11 @@ export function buildUserPrompt(
 ): string {
   let prompt = `Project Summary:\n${JSON.stringify(summary, null, 2)}\n\n`;
   prompt += `User Request: ${userGoal}\n\n`;
+
+  const hasTileCatalog = summary.tilesets.some((ts) => ts.tileCatalog && ts.tileCatalog.length > 0);
+  if (hasTileCatalog && !repairContext) {
+    prompt += `Note: Prefer editing demo-map. Use tiles 1, 9, 48 for reliable rendering. For placeEntity: each map has entityInstanceIds - NEVER reuse those IDs; use instance-{timestamp}-{random} for new entities.\n\n`;
+  }
 
   if (repairContext) {
     prompt += `Previous Attempt Failed (Attempt ${repairContext.attemptNumber}/${repairContext.maxAttempts}):\n`;

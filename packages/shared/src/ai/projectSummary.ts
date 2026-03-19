@@ -16,6 +16,7 @@ import type {
   SummaryOptions,
 } from './types.js';
 import { DEFAULT_GUARDRAILS } from './types.js';
+import { getTileCatalog } from './tileCatalogs.js';
 
 /**
  * Build a token-efficient project summary for AI context.
@@ -76,13 +77,17 @@ function buildTilesetSummaries(
   sortIds: boolean,
 ): TilesetSummary[] {
   const entries = Object.values(project.tilesets).map(
-    (ts): TilesetSummary => ({
-      id: ts.id,
-      tileCount: ts.tileCount,
-      imagePath: ts.imagePath,
-      tileWidth: ts.tileWidth,
-      tileHeight: ts.tileHeight,
-    }),
+    (ts): TilesetSummary => {
+      const catalog = getTileCatalog(ts.id, ts.tileCount);
+      return {
+        id: ts.id,
+        tileCount: ts.tileCount,
+        imagePath: ts.imagePath,
+        tileWidth: ts.tileWidth,
+        tileHeight: ts.tileHeight,
+        ...(catalog.length > 0 ? { tileCatalog: catalog } : {}),
+      };
+    },
   );
 
   if (sortIds) {
@@ -109,6 +114,7 @@ function buildMapSummaries(
       tilesetId: map.tilesetId,
       layerIds,
       entityCount: map.entities.length,
+      entityInstanceIds: map.entities.map((e) => e.instanceId),
       triggerCount: map.triggers.length,
     };
   });
@@ -136,6 +142,8 @@ function buildEntityDefSummaries(
   const entries = Object.values(project.entityDefs).map(
     (def): EntityDefSummary => ({
       typeId: def.id,
+      displayName: def.name,
+      visualId: def.visualId,
       instanceCount: instanceCounts.get(def.id) ?? 0,
       hasDialogue:
         def.interaction?.type === 'dialogue' ||

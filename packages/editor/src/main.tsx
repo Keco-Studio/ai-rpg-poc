@@ -4,19 +4,18 @@ import { EditorShell } from './components/EditorShell.js';
 import { createDemoProject } from './demoProject.js';
 import { MockProvider } from '@ai-rpg-maker/shared';
 import type { AIRawResponse } from '@ai-rpg-maker/shared';
-import { createQwenHttpProvider } from './qwenHttpProvider.js';
+import { createAiHttpProvider } from './qwenHttpProvider.js';
 
 const demoProject = createDemoProject();
 
-// 使用千问代理：有 VITE_QWEN_SERVER_URL 或默认 http://localhost:8787 时走真实 AI
-// 否则使用 Mock（无 server 时也能玩编辑器）
-const qwenServerUrl =
-  (import.meta as unknown as { env?: { VITE_QWEN_SERVER_URL?: string } }).env
-    ?.VITE_QWEN_SERVER_URL ?? 'http://localhost:8788';
-const useQwen = true; // 改为 false 可切回纯 Mock
+// 使用 AI 代理：VITE_AI_SERVER_URL 或 VITE_QWEN_SERVER_URL 或默认 http://localhost:8788
+const metaEnv = (import.meta as unknown as { env?: Record<string, string> }).env;
+const aiServerUrl =
+  metaEnv?.VITE_AI_SERVER_URL ?? metaEnv?.VITE_QWEN_SERVER_URL ?? 'http://localhost:8788';
+const useAi = true; // 改为 false 可切回纯 Mock
 
-const aiProvider = useQwen
-  ? createQwenHttpProvider(qwenServerUrl)
+const aiProvider = useAi
+  ? createAiHttpProvider(aiServerUrl)
   : (() => {
       const validPatchJson = JSON.stringify({
         patchVersion: 1,

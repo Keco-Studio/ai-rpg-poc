@@ -6,6 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import type { Project } from '../../src/schema/types.js';
 import { buildProjectSummary } from '../../src/ai/projectSummary.js';
 import { createTestProject } from './fixtures.js';
 
@@ -74,6 +75,41 @@ describe('buildProjectSummary', () => {
       expect(town).toBeDefined();
       // ground (z=0) before decoration (z=1)
       expect(town!.layerIds).toEqual(['ground', 'decoration']);
+    });
+  });
+
+  describe('tile catalog and entity display info', () => {
+    it('includes tileCatalog for demo-tileset', () => {
+      const base = createTestProject();
+      const project: Project = {
+        ...base,
+        tilesets: {
+          ...base.tilesets,
+          'demo-tileset': {
+            id: 'demo-tileset',
+            name: 'Demo Tileset',
+            imagePath: 'assets/tilesets/dungeon-tileset.png',
+            tileWidth: 16,
+            tileHeight: 16,
+            tileCount: 64,
+            columns: 8,
+          },
+        },
+      };
+      const summary = buildProjectSummary(project);
+      const ts = summary.tilesets.find((t) => t.id === 'demo-tileset');
+      expect(ts?.tileCatalog).toBeDefined();
+      expect(ts!.tileCatalog!.length).toBeGreaterThan(0);
+      expect(ts!.tileCatalog!.some((e) => e.tileId === 1 && e.label.includes('grass'))).toBe(true);
+    });
+
+    it('includes displayName and visualId for entityDefs', () => {
+      const project = createTestProject();
+      (project.entityDefs.npc_guard as { visualId?: string }).visualId = 'warriorBlue';
+      const summary = buildProjectSummary(project);
+      const guard = summary.entityDefs.find((e) => e.typeId === 'npc_guard');
+      expect(guard?.displayName).toBe('Town Guard');
+      expect(guard?.visualId).toBe('warriorBlue');
     });
   });
 

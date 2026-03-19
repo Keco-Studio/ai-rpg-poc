@@ -34,6 +34,8 @@ export interface TilesetSummary {
   imagePath: string;
   tileWidth: number;
   tileHeight: number;
+  /** Tile ID → semantic label for AI to choose correct tiles (e.g. "grass", "water", "path") */
+  tileCatalog?: Array<{ tileId: number; label: string; verified?: boolean }>;
 }
 
 /** Map metadata without full tile arrays (token efficiency). */
@@ -44,12 +46,18 @@ export interface MapSummary {
   tilesetId: string;
   layerIds: string[]; // Sorted by z-index
   entityCount: number;
+  /** Existing entity instance IDs on this map - NEVER reuse these in placeEntity */
+  entityInstanceIds: string[];
   triggerCount: number;
 }
 
 /** Entity type template information for AI reference. */
 export interface EntityDefSummary {
   typeId: string;
+  /** Display name (e.g. "Guard", "Archer") */
+  displayName?: string;
+  /** Character sprite: warriorBlue = 战士, archerGreen = 弓手. Use in placeEntity overrides. */
+  visualId?: 'warriorBlue' | 'archerGreen';
   instanceCount: number;
   hasDialogue: boolean;
   isInteractive: boolean;
